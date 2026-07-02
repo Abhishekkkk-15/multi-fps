@@ -83,8 +83,7 @@ export class Game {
     serverUrl: string,
     name: string,
     characterType: number,
-    botCount = 6,
-    botDifficulty = 'balanced'
+    roomId = 'lobby'
   ) {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x060814); // Sci-fi dark space/sky color
@@ -148,7 +147,7 @@ export class Game {
     this.mouse = new MouseState(this.renderer.domElement);
 
     this.fallbackSpawn = { x: 0, y: 0, z: 0 };
-    this.network = new NetworkClient(serverUrl, name, characterType, botCount, botDifficulty);
+    this.network = new NetworkClient(serverUrl, name, characterType, roomId);
 
     window.addEventListener('resize', this.onResize);
     this.renderer.setAnimationLoop(this.tick);

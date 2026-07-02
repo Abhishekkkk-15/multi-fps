@@ -73,8 +73,16 @@ export interface RespawnEvent {
 
 export type GameEvent = ShotEvent | DeathEvent | RespawnEvent;
 
-export interface JoinMessage {
-  t: 'join';
+export interface CreateRoomMessage {
+  t: 'createRoom';
+  roomId: string;
+  botCount: number;
+  difficulty: 'easy' | 'medium' | 'hard' | 'nightmare' | 'balanced';
+}
+
+export interface JoinRoomMessage {
+  t: 'joinRoom';
+  roomId: string;
   name: string;
   characterType: number;
 }
@@ -83,13 +91,7 @@ export interface InputMessage extends InputCommand {
   t: 'input';
 }
 
-export interface ConfigureLobbyMessage {
-  t: 'configureLobby';
-  botCount: number;
-  difficulty: 'easy' | 'medium' | 'hard' | 'nightmare' | 'balanced';
-}
-
-export type ClientMessage = JoinMessage | InputMessage | ConfigureLobbyMessage;
+export type ClientMessage = CreateRoomMessage | JoinRoomMessage | InputMessage;
 
 export interface WelcomeMessage {
   t: 'welcome';

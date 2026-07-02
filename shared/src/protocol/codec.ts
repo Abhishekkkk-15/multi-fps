@@ -22,8 +22,32 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   }
   if (!isRecord(data)) return null;
 
-  if (data.t === 'join' && typeof data.name === 'string' && typeof data.characterType === 'number') {
-    return { t: 'join', name: data.name, characterType: data.characterType };
+  if (
+    data.t === 'createRoom' &&
+    typeof data.roomId === 'string' &&
+    typeof data.botCount === 'number' &&
+    (data.difficulty === 'easy' || data.difficulty === 'medium' || data.difficulty === 'hard' || data.difficulty === 'nightmare' || data.difficulty === 'balanced')
+  ) {
+    return {
+      t: 'createRoom',
+      roomId: data.roomId,
+      botCount: data.botCount,
+      difficulty: data.difficulty
+    };
+  }
+
+  if (
+    data.t === 'joinRoom' &&
+    typeof data.roomId === 'string' &&
+    typeof data.name === 'string' &&
+    typeof data.characterType === 'number'
+  ) {
+    return {
+      t: 'joinRoom',
+      roomId: data.roomId,
+      name: data.name,
+      characterType: data.characterType
+    };
   }
 
   if (

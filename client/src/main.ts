@@ -55,24 +55,75 @@ if (selectScreen && classGrid && nameInput && deployBtn) {
     classGrid.appendChild(card);
   });
 
-  // Handle Deploy
+  // Handle Create Room
+  const createBtn = document.getElementById('create-lobby-btn');
+  if (createBtn) {
+    createBtn.addEventListener('click', () => {
+      const roomIdInput = document.getElementById('create-room-id') as HTMLInputElement | null;
+      const roomId = roomIdInput?.value.trim().toLowerCase() || `room-${Math.floor(1000 + Math.random() * 9000)}`;
+
+      const botCountInput = document.getElementById('bot-count-input') as HTMLInputElement | null;
+      const botDiffSelect = document.getElementById('bot-difficulty-select') as HTMLSelectElement | null;
+      const botCount = botCountInput ? parseInt(botCountInput.value, 10) : 6;
+      const botDiff = botDiffSelect ? botDiffSelect.value : 'balanced';
+
+      createBtn.innerText = 'CREATING...';
+      createBtn.setAttribute('disabled', 'true');
+
+      const tempSocket = new WebSocket('ws://localhost:3001');
+      tempSocket.onopen = () => {
+        tempSocket.send(JSON.stringify({
+          t: 'createRoom',
+          roomId,
+          botCount,
+          difficulty: botDiff
+        }));
+      };
+
+      tempSocket.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.t === 'disconnected') {
+            if (data.reason === 'Room Created') {
+              const joinRoomInput = document.getElementById('join-room-id') as HTMLInputElement | null;
+              if (joinRoomInput) joinRoomInput.value = roomId;
+              alert(`Room "${roomId}" created! Enter your callsign and click DEPLOY.`);
+            } else {
+              alert(`Creation failed: ${data.reason}`);
+            }
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      };
+
+      tempSocket.onclose = () => {
+        createBtn.innerText = 'CREATE ROOM';
+        createBtn.removeAttribute('disabled');
+      };
+    });
+  }
+
+  // Handle Deploy (Join Room)
   deployBtn.addEventListener('click', () => {
+    const joinRoomInput = document.getElementById('join-room-id') as HTMLInputElement | null;
+    const roomId = joinRoomInput?.value.trim().toLowerCase();
+    if (!roomId) {
+      alert('Please enter an Active Room ID to deploy.');
+      return;
+    }
+
     const name = nameInput.value.trim() || `Player${Math.floor(1000 + Math.random() * 9000)}`;
     
-    const botCountInput = document.getElementById('bot-count-input') as HTMLInputElement | null;
-    const botDiffSelect = document.getElementById('bot-difficulty-select') as HTMLSelectElement | null;
-    const botCount = botCountInput ? parseInt(botCountInput.value, 10) : 6;
-    const botDiff = botDiffSelect ? botDiffSelect.value : 'balanced';
-
     // Hide overlay
     selectScreen.classList.add('hidden');
 
     // Start game
     const SERVER_URL = 'ws://localhost:3001';
-    new Game(container, SERVER_URL, name, selectedIndex, botCount, botDiff);
+    new Game(container, SERVER_URL, name, selectedIndex, roomId);
   });
 } else {
-  // Fallback to auto-connect if HTML elements are missing
+  // Fallback if UI is missing
   const SERVER_URL = 'ws://localhost:3001';
-  new Game(container, SERVER_URL, `Operator${Math.floor(1000 + Math.random() * 9000)}`, 0, 6, 'balanced');
+  new Game(container, SERVER_URL, `Operator${Math.floor(1000 + Math.random() * 9000)}`, 0, 'lobby');
 }
