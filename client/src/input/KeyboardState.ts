@@ -4,6 +4,8 @@ const FORWARD_KEYS = ['KeyW', 'ArrowUp'];
 const BACKWARD_KEYS = ['KeyS', 'ArrowDown'];
 const LEFT_KEYS = ['KeyA', 'ArrowLeft'];
 const RIGHT_KEYS = ['KeyD', 'ArrowRight'];
+const JUMP_KEYS = ['Space'];
+const SPRINT_KEYS = ['ShiftLeft', 'ShiftRight'];
 
 export class KeyboardState {
   private readonly pressed = new Set<string>();
@@ -14,6 +16,7 @@ export class KeyboardState {
   }
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (JUMP_KEYS.includes(event.code)) event.preventDefault(); // stop page scroll
     this.pressed.add(event.code);
   };
 
@@ -30,6 +33,8 @@ export class KeyboardState {
     return {
       moveX: right - left,
       moveZ: forward - backward,
+      jump: JUMP_KEYS.some((key) => this.pressed.has(key)),
+      sprint: SPRINT_KEYS.some((key) => this.pressed.has(key)),
     };
   }
 }

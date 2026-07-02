@@ -6,11 +6,14 @@ import { PointerLookController } from '../input/PointerLookController';
 
 const DEFAULT_SPAWN = { x: 0, y: 0, z: 0 };
 const MAX_DT = 0.1; // clamp to avoid physics spikes after a tab is backgrounded
+const BASE_FOV = 75;
+const SPRINT_FOV = 82;
+const FOV_LERP_RATE = 8; // per second
 
 /**
- * Top-level client bootstrap. M1: static arena + first-person camera +
- * client-only WASD movement (gravity, flat ground clamp — wall/obstacle
- * collision arrives in M2; networking arrives in M3).
+ * Top-level client bootstrap. M2 adds jumping, sprinting, and wall/obstacle
+ * collision on top of M1's arena + camera + WASD movement. Still
+ * client-only -- networking arrives in M3.
  */
 export class Game {
   private readonly renderer: THREE.WebGLRenderer;
@@ -20,6 +23,7 @@ export class Game {
   private readonly look: PointerLookController;
   private physics: PlayerPhysicsState;
   private lastTime = 0;
+  private currentFov = BASE_FOV;
 
   constructor(container: HTMLElement) {
     this.scene = new THREE.Scene();
@@ -27,7 +31,7 @@ export class Game {
     this.scene.fog = new THREE.Fog(0x87ceeb, 20, 55);
 
     this.camera = new THREE.PerspectiveCamera(
-      75,
+      BASE_FOV,
       window.innerWidth / window.innerHeight,
       0.1,
       1000,
@@ -57,6 +61,7 @@ export class Game {
       position: { ...spawn },
       velocity: { x: 0, y: 0, z: 0 },
       yaw: 0,
+      onGround: true,
     };
 
     window.addEventListener('resize', this.onResize);
@@ -73,8 +78,9 @@ export class Game {
     const dt = this.lastTime === 0 ? 0 : Math.min((time - this.lastTime) / 1000, MAX_DT);
     this.lastTime = time;
 
+    const input = this.keyboard.getMovementInput();
     this.physics.yaw = this.look.yaw;
-    this.physics = stepPlayerPhysics(this.physics, this.keyboard.getMovementInput(), dt);
+    this.physics = stepPlayerPhysics(this.physics, input, dt, ARENA_MAP);
 
     this.camera.position.set(
       this.physics.position.x,
@@ -83,6 +89,12 @@ export class Game {
     );
     this.camera.rotation.y = this.look.yaw;
     this.camera.rotation.x = this.look.pitch;
+
+    const isMoving = input.moveX !== 0 || input.moveZ !== 0;
+    const targetFov = input.sprint && isMoving ? SPRINT_FOV : BASE_FOV;
+    this.currentFov += (targetFov - this.currentFov) * Math.min(1, FOV_LERP_RATE * dt);
+    this.camera.fov = this.currentFov;
+    this.camera.updateProjectionMatrix();
 
     this.renderer.render(this.scene, this.camera);
   };
