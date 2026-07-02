@@ -48,9 +48,16 @@ export class NetworkClient {
 
   private readonly socket: WebSocket;
 
-  constructor(url: string, name: string, characterType: number) {
+  constructor(url: string, name: string, characterType: number, botCount = 6, botDifficulty = 'balanced') {
     this.socket = new WebSocket(url);
-    this.socket.addEventListener('open', () => this.send({ t: 'join', name, characterType }));
+    this.socket.addEventListener('open', () => {
+      this.send({
+        t: 'configureLobby',
+        botCount,
+        difficulty: botDifficulty as any
+      });
+      this.send({ t: 'join', name, characterType });
+    });
     this.socket.addEventListener('message', (event) => {
       const message = parseServerMessage(String(event.data));
       if (message) this.handleMessage(message);

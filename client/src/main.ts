@@ -59,15 +59,20 @@ if (selectScreen && classGrid && nameInput && deployBtn) {
   deployBtn.addEventListener('click', () => {
     const name = nameInput.value.trim() || `Player${Math.floor(1000 + Math.random() * 9000)}`;
     
+    const botCountInput = document.getElementById('bot-count-input') as HTMLInputElement | null;
+    const botDiffSelect = document.getElementById('bot-difficulty-select') as HTMLSelectElement | null;
+    const botCount = botCountInput ? parseInt(botCountInput.value, 10) : 6;
+    const botDiff = botDiffSelect ? botDiffSelect.value : 'balanced';
+
     // Hide overlay
     selectScreen.classList.add('hidden');
 
     // Start game
     const SERVER_URL = 'ws://localhost:3001';
-    new Game(container, SERVER_URL, name, selectedIndex);
+    new Game(container, SERVER_URL, name, selectedIndex, botCount, botDiff);
   });
 } else {
   // Fallback to auto-connect if HTML elements are missing
   const SERVER_URL = 'ws://localhost:3001';
-  new Game(container, SERVER_URL, `Operator${Math.floor(1000 + Math.random() * 9000)}`, 0);
+  new Game(container, SERVER_URL, `Operator${Math.floor(1000 + Math.random() * 9000)}`, 0, 6, 'balanced');
 }

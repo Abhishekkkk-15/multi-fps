@@ -83,7 +83,13 @@ export interface InputMessage extends InputCommand {
   t: 'input';
 }
 
-export type ClientMessage = JoinMessage | InputMessage;
+export interface ConfigureLobbyMessage {
+  t: 'configureLobby';
+  botCount: number;
+  difficulty: 'easy' | 'medium' | 'hard' | 'nightmare' | 'balanced';
+}
+
+export type ClientMessage = JoinMessage | InputMessage | ConfigureLobbyMessage;
 
 export interface WelcomeMessage {
   t: 'welcome';

@@ -78,7 +78,14 @@ export class Game {
   private damageShake = 0;
   private recoilShake = 0;
 
-  constructor(container: HTMLElement, serverUrl: string, name: string, characterType: number) {
+  constructor(
+    container: HTMLElement,
+    serverUrl: string,
+    name: string,
+    characterType: number,
+    botCount = 6,
+    botDifficulty = 'balanced'
+  ) {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x060814); // Sci-fi dark space/sky color
     this.scene.fog = new THREE.Fog(0x060814, 25, 75);
@@ -141,7 +148,7 @@ export class Game {
     this.mouse = new MouseState(this.renderer.domElement);
 
     this.fallbackSpawn = { x: 0, y: 0, z: 0 };
-    this.network = new NetworkClient(serverUrl, name, characterType);
+    this.network = new NetworkClient(serverUrl, name, characterType, botCount, botDifficulty);
 
     window.addEventListener('resize', this.onResize);
     this.renderer.setAnimationLoop(this.tick);

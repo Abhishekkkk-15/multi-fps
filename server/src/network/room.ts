@@ -96,6 +96,10 @@ export function createRoom(port: number): WebSocketServer {
       if (message.t === 'input' && connection.joined) {
         world.queueInput(id, message);
       }
+
+      if (message.t === 'configureLobby') {
+        world.configureBots(message.botCount, message.difficulty);
+      }
     });
 
     socket.on('close', () => {

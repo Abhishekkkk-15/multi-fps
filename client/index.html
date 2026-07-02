@@ -18,6 +18,26 @@
         
         <div class="class-grid" id="class-grid"></div>
 
+        <div class="lobby-config-panel">
+          <h2 class="config-title">LOBBY SETTINGS</h2>
+          <div class="config-row">
+            <div class="input-group">
+              <label for="bot-count-input" class="input-label">Bot Count (0-32)</label>
+              <input type="number" id="bot-count-input" min="0" max="32" value="6" />
+            </div>
+            <div class="input-group">
+              <label for="bot-difficulty-select" class="input-label">Bot Difficulty</label>
+              <select id="bot-difficulty-select">
+                <option value="balanced">Balanced (Mixed)</option>
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+                <option value="nightmare">Nightmare</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
         <button id="deploy-button">DEPLOY TO BATTLEFIELD</button>
       </div>
     </div>

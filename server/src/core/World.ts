@@ -135,6 +135,46 @@ export class World {
     }
   }
 
+  configureBots(count: number, difficulty: 'easy' | 'medium' | 'hard' | 'nightmare' | 'balanced'): void {
+    const targetCount = Math.max(0, Math.min(32, count));
+    const currentCount = this.bots.length;
+
+    if (targetCount < currentCount) {
+      // Remove excess bots
+      const numToRemove = currentCount - targetCount;
+      for (let i = 0; i < numToRemove; i++) {
+        const bot = this.bots[this.bots.length - 1];
+        if (bot) {
+          this.removePlayer(bot.playerId);
+        }
+      }
+    } else if (targetCount > currentCount) {
+      // Add new bots
+      const numToAdd = targetCount - currentCount;
+      const difficulties: Difficulty[] = ['easy', 'medium', 'hard', 'nightmare'];
+      const personalities: Personality[] = ['aggressive', 'defensive', 'sniper', 'flanker'];
+
+      for (let i = 0; i < numToAdd; i++) {
+        const botIndex = currentCount + i + 1;
+        const botId = `bot-${botIndex}`;
+        const name = `TDM-Bot-${botIndex}`;
+        const diff = difficulty === 'balanced' ? difficulties[i % difficulties.length]! : difficulty;
+        const pers = personalities[i % personalities.length]!;
+        const charType = i % 5;
+        this.addBot(botId, name, diff, pers, charType);
+      }
+    }
+
+    // Reset bot brains if globally overriding difficulty
+    if (difficulty !== 'balanced') {
+      const oldBots = [...this.bots];
+      this.bots.length = 0;
+      for (const oldBot of oldBots) {
+        this.bots.push(new BotBrain(oldBot.playerId, difficulty, oldBot.personality));
+      }
+    }
+  }
+
   queueInput(id: string, input: InputCommand): void {
     const player = this.players.get(id);
     if (!player) return;
