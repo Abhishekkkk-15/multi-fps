@@ -32,6 +32,7 @@ function interpolatePlayerState(older: PlayerState | undefined, newer: PlayerSta
     health: newer.health,
     alive: newer.alive,
     score: newer.score,
+    activeWeapon: newer.activeWeapon,
   };
 }
 

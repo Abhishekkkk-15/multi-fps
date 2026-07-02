@@ -32,6 +32,7 @@ import { SnapshotBuffer } from './SnapshotBuffer';
 export class NetworkClient {
   playerId: string | null = null;
   tickRate = 30;
+  mapId = '';
   lastProcessedInputSeq = 0;
   snapshotVersion = 0;
   latestEvents: GameEvent[] = [];
@@ -71,6 +72,7 @@ export class NetworkClient {
       case 'welcome':
         this.playerId = message.playerId;
         this.tickRate = message.tickRate;
+        this.mapId = message.mapId;
         this.players.clear();
         for (const player of message.players) this.players.set(player.id, player);
         this.snapshotBuffer.push(message.players, performance.now());

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARENA_MAP, EYE_HEIGHT, RIFLE, TICK_RATE } from '@multi-fps/shared';
+import { EYE_HEIGHT, TICK_RATE, getMap, WEAPONS } from '@multi-fps/shared';
 import { buildArena } from '../scene/Arena';
 import { RemotePlayerManager } from '../scene/RemotePlayers';
 import { Weapon } from '../scene/Weapon';
@@ -14,7 +14,6 @@ import { Hud } from '../ui/Hud';
 import { Scoreboard } from '../ui/Scoreboard';
 import { SoundManager } from './Sound';
 
-const DEFAULT_SPAWN = { x: 0, y: 0, z: 0 };
 const MAX_DT = 0.1; // clamp to avoid physics spikes after a tab is backgrounded
 const BASE_FOV = 75;
 const SPRINT_FOV = 82;
@@ -64,6 +63,7 @@ export class Game {
   private readonly scoreboard: Scoreboard;
   private readonly sound = new SoundManager();
   private readonly fallbackSpawn: { x: number; y: number; z: number };
+  
   private predictedPlayer: PredictedPlayer | null = null;
   private lastAppliedSnapshotVersion = -1;
   private lastTime = 0;
@@ -72,11 +72,18 @@ export class Game {
   private bobTime = 0;
   private currentFov = BASE_FOV;
   private isAlive = true;
+  
+  // Game evolution variables
+  private activeWeaponIndex = 0;
+  private loadedMapId = '';
+  private mapMesh: THREE.Group | null = null;
+  private damageShake = 0;
+  private recoilShake = 0;
 
   constructor(container: HTMLElement, serverUrl: string) {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x87ceeb);
-    this.scene.fog = new THREE.Fog(0x87ceeb, 20, 55);
+    this.scene.background = new THREE.Color(0x060814); // Sci-fi dark space/sky color
+    this.scene.fog = new THREE.Fog(0x060814, 25, 75);
 
     this.camera = new THREE.PerspectiveCamera(
       BASE_FOV,
@@ -90,14 +97,32 @@ export class Game {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(window.devicePixelRatio);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    
+    // Enable Premium Shadow Mapping
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    
     container.appendChild(this.renderer.domElement);
 
-    const sun = new THREE.DirectionalLight(0xffffff, 2);
-    sun.position.set(10, 20, 10);
+    // Directional light casting dynamic shadows
+    const sun = new THREE.DirectionalLight(0xffffff, 2.5);
+    sun.position.set(15, 30, 15);
+    sun.castShadow = true;
+    sun.shadow.mapSize.width = 2048;
+    sun.shadow.mapSize.height = 2048;
+    sun.shadow.camera.near = 0.5;
+    sun.shadow.camera.far = 100;
+    const d = 35;
+    sun.shadow.camera.left = -d;
+    sun.shadow.camera.right = d;
+    sun.shadow.camera.top = d;
+    sun.shadow.camera.bottom = -d;
+    sun.shadow.bias = -0.0005;
     this.scene.add(sun);
-    this.scene.add(new THREE.AmbientLight(0x606060, 1.5));
 
-    this.scene.add(buildArena(ARENA_MAP));
+    // Subtle blue neon ambient light
+    this.scene.add(new THREE.AmbientLight(0x00a8ff, 0.4));
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.6));
 
     this.remotePlayers = new RemotePlayerManager();
     this.scene.add(this.remotePlayers.root);
@@ -116,7 +141,7 @@ export class Game {
     });
     this.mouse = new MouseState(this.renderer.domElement);
 
-    this.fallbackSpawn = { ...(ARENA_MAP.spawnPoints[0] ?? DEFAULT_SPAWN) };
+    this.fallbackSpawn = { x: 0, y: 0, z: 0 };
     this.network = new NetworkClient(serverUrl, randomName());
 
     window.addEventListener('resize', this.onResize);
@@ -129,16 +154,22 @@ export class Game {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   };
 
-  /** Creates/reconciles the predicted player and processes events whenever a new authoritative sample has arrived. */
   private syncWithServer(time: number): void {
     if (this.network.snapshotVersion === this.lastAppliedSnapshotVersion) return;
     this.lastAppliedSnapshotVersion = this.network.snapshotVersion;
 
     this.scoreboard.update([...this.network.players.values()]);
 
-    // A shot and its killing blow (if any) are separate events in the same
-    // batch -- precompute which targets died this batch so the hit marker
-    // can tell a plain hit from a kill regardless of event ordering.
+    // Dynamic map loading architecture
+    if (this.network.mapId && this.loadedMapId !== this.network.mapId) {
+      this.loadedMapId = this.network.mapId;
+      if (this.mapMesh) {
+        this.scene.remove(this.mapMesh);
+      }
+      this.mapMesh = buildArena(getMap(this.network.mapId));
+      this.scene.add(this.mapMesh);
+    }
+
     const killedThisBatch = new Set(
       this.network.latestEvents.filter((e) => e.type === 'death').map((e) => e.victimId),
     );
@@ -146,7 +177,13 @@ export class Game {
     for (const event of this.network.latestEvents) {
       if (event.type === 'shot') {
         this.tracers.spawn(event, time);
-        if (event.targetId === this.network.playerId) this.combatHud.flashDamage();
+        // Play weapon specific audio profile
+        this.sound.playShoot(event.weaponIndex);
+
+        if (event.targetId === this.network.playerId) {
+          this.combatHud.flashDamage();
+          this.damageShake = 0.25; // Trigger camera damage shake
+        }
         if (event.shooterId === this.network.playerId && event.targetId) {
           this.hud.flashHitMarker(killedThisBatch.has(event.targetId));
           this.sound.playHit();
@@ -169,10 +206,12 @@ export class Game {
     this.isAlive = selfState.alive;
     this.hud.updateHealth(selfState.health);
 
+    const activeMap = getMap(this.network.mapId);
+
     if (!this.predictedPlayer) {
       this.predictedPlayer = new PredictedPlayer(physicsFromPlayerState(selfState));
     } else {
-      this.predictedPlayer.reconcile(selfState, this.network.lastProcessedInputSeq);
+      this.predictedPlayer.reconcile(selfState, this.network.lastProcessedInputSeq, activeMap);
     }
   }
 
@@ -185,8 +224,24 @@ export class Game {
     if (this.keyboard.isKeyDown('Tab')) this.scoreboard.show();
     else this.scoreboard.hide();
 
+    // Weapon Selection inputs (Digit1 = AR, Digit2 = Shotgun, Digit3 = Sniper)
+    if (this.keyboard.isKeyDown('Digit1')) this.activeWeaponIndex = 0;
+    else if (this.keyboard.isKeyDown('Digit2')) this.activeWeaponIndex = 1;
+    else if (this.keyboard.isKeyDown('Digit3')) this.activeWeaponIndex = 2;
+
+    this.weapon.setWeapon(this.activeWeaponIndex);
+    const activeWeapon = (WEAPONS[this.activeWeaponIndex] || WEAPONS[0])!;
+
+    // Update Weapon HUD text
+    const weaponHud = document.getElementById('weapon-hud');
+    if (weaponHud) {
+      weaponHud.innerText = activeWeapon.name;
+    }
+
     const input = this.keyboard.getMovementInput();
+    const activeMap = getMap(this.network.mapId);
     let position = this.fallbackSpawn;
+    
     if (this.predictedPlayer) {
       if (this.isAlive) {
         const command = this.predictedPlayer.predict(
@@ -194,7 +249,9 @@ export class Game {
           this.look.yaw,
           this.look.pitch,
           this.mouse.firing,
+          this.activeWeaponIndex,
           dt,
+          activeMap,
         );
         this.network.sendInput(command);
       }
@@ -202,10 +259,10 @@ export class Game {
     }
 
     this.weapon.root.visible = this.isAlive;
-    if (this.isAlive && this.mouse.firing && time - this.lastLocalFireTime >= RIFLE.fireIntervalMs) {
+    if (this.isAlive && this.mouse.firing && time - this.lastLocalFireTime >= activeWeapon.fireIntervalMs) {
       this.lastLocalFireTime = time;
-      this.weapon.fire();
-      this.sound.playShoot();
+      this.weapon.fire(activeWeapon.recoilKick);
+      this.recoilShake = activeWeapon.recoilKick * 0.4;
     }
     this.weapon.update(dt);
     this.tracers.update(time, dt);
@@ -231,14 +288,30 @@ export class Game {
       this.footstepTimer = 0;
     }
 
-    this.camera.position.set(position.x, position.y + EYE_HEIGHT + bobY, position.z);
+    // Apply camera shakes (decaying over time)
+    this.damageShake = Math.max(0, this.damageShake - dt * 4);
+    this.recoilShake = Math.max(0, this.recoilShake - dt * 6);
+    const totalShake = this.damageShake + this.recoilShake;
+    const shakeX = (Math.random() - 0.5) * totalShake;
+    const shakeY = (Math.random() - 0.5) * totalShake;
+    const shakeZ = (Math.random() - 0.5) * totalShake;
+
+    this.camera.position.set(
+      position.x + shakeX,
+      position.y + EYE_HEIGHT + bobY + shakeY,
+      position.z + shakeZ
+    );
     this.camera.rotation.y = this.look.yaw;
     this.camera.rotation.x = this.look.pitch;
 
     const renderTime = time - INTERP_DELAY_MS;
     this.remotePlayers.sync(this.network.snapshotBuffer.sample(renderTime), this.network.playerId);
 
-    const targetFov = input.sprint && isMoving ? SPRINT_FOV : BASE_FOV;
+    // Sniper Scoping Zoom check
+    const isScoping = this.activeWeaponIndex === 2 && this.mouse.scoping;
+    document.getElementById('scope-overlay')?.classList.toggle('hidden', !isScoping);
+
+    const targetFov = isScoping ? activeWeapon.fovZoom : (input.sprint && isMoving ? SPRINT_FOV : BASE_FOV);
     this.currentFov += (targetFov - this.currentFov) * Math.min(1, FOV_LERP_RATE * dt);
     this.camera.fov = this.currentFov;
     this.camera.updateProjectionMatrix();

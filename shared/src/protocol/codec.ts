@@ -35,7 +35,8 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     typeof data.pitch === 'number' &&
     typeof data.jump === 'boolean' &&
     typeof data.sprint === 'boolean' &&
-    typeof data.fire === 'boolean'
+    typeof data.fire === 'boolean' &&
+    typeof data.activeWeapon === 'number'
   ) {
     return {
       t: 'input',
@@ -47,6 +48,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       jump: data.jump,
       sprint: data.sprint,
       fire: data.fire,
+      activeWeapon: data.activeWeapon,
     };
   }
 

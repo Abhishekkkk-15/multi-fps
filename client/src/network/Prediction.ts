@@ -1,10 +1,10 @@
 import {
-  ARENA_MAP,
   stepPlayerPhysics,
   type InputCommand,
   type MovementInput,
   type PlayerPhysicsState,
   type PlayerState,
+  type MapDefinition,
 } from '@multi-fps/shared';
 
 interface BufferedInput {
@@ -29,11 +29,6 @@ export function physicsFromPlayerState(state: PlayerState): PlayerPhysicsState {
  * Client-side prediction + server reconciliation for the local player only
  * (§7.1/7.2 of docs/ARCHITECTURE.md) -- remote players are never predicted,
  * just rendered from interpolated snapshots (see SnapshotBuffer, M5).
- *
- * `pitch`/`fire` ride along in every InputCommand but are intentionally
- * excluded from toMovementInput()'s replay subset: firing has zero effect
- * on physics, and combat is resolved exactly once, authoritatively, by the
- * server (§6.4) -- it is never predicted or replayed client-side.
  */
 export class PredictedPlayer {
   physics: PlayerPhysicsState;
@@ -50,7 +45,15 @@ export class PredictedPlayer {
   }
 
   /** Applies a new input immediately (prediction) and returns the InputCommand to send to the server. */
-  predict(input: MovementInput, yaw: number, pitch: number, fire: boolean, dt: number): InputCommand {
+  predict(
+    input: MovementInput,
+    yaw: number,
+    pitch: number,
+    fire: boolean,
+    activeWeapon: number,
+    dt: number,
+    map: MapDefinition,
+  ): InputCommand {
     this.nextSeq += 1;
     const command: InputCommand = {
       seq: this.nextSeq,
@@ -61,10 +64,11 @@ export class PredictedPlayer {
       jump: input.jump,
       sprint: input.sprint,
       fire,
+      activeWeapon,
     };
 
     this.physics.yaw = yaw;
-    this.physics = stepPlayerPhysics(this.physics, input, dt, ARENA_MAP);
+    this.physics = stepPlayerPhysics(this.physics, input, dt, map);
     this.pending.push({ command, dt });
 
     return command;
@@ -76,7 +80,7 @@ export class PredictedPlayer {
    * server's state, then replays only the still-unacknowledged inputs (with
    * the same dt each was originally predicted with) on top of it.
    */
-  reconcile(serverState: PlayerState, lastProcessedInputSeq: number): void {
+  reconcile(serverState: PlayerState, lastProcessedInputSeq: number, map: MapDefinition): void {
     while (this.pending.length > 0) {
       const next = this.pending[0];
       if (!next || next.command.seq > lastProcessedInputSeq) break;
@@ -86,7 +90,7 @@ export class PredictedPlayer {
     this.physics = physicsFromPlayerState(serverState);
     for (const { command, dt } of this.pending) {
       this.physics.yaw = command.yaw;
-      this.physics = stepPlayerPhysics(this.physics, toMovementInput(command), dt, ARENA_MAP);
+      this.physics = stepPlayerPhysics(this.physics, toMovementInput(command), dt, map);
     }
   }
 }

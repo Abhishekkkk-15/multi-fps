@@ -14,6 +14,7 @@ export interface InputCommand {
   jump: boolean;
   sprint: boolean;
   fire: boolean;
+  activeWeapon: number; // 0 = AR, 1 = Shotgun, 2 = Sniper
 }
 
 /**
@@ -36,10 +37,11 @@ export interface PlayerState {
   health: number;
   alive: boolean;
   score: number;
+  activeWeapon: number;
 }
 
 /**
- * A resolved rifle shot, always emitted when a fire input is accepted
+ * A resolved shot, always emitted when a fire input is accepted
  * (rate limit satisfied) -- even on a miss, so every shot gets a tracer.
  * `targetId`/`damage` are only present when a player was actually hit.
  */
@@ -50,6 +52,7 @@ export interface ShotEvent {
   hitPoint: Vector3Like;
   targetId?: string;
   damage?: number;
+  weaponIndex: number;
 }
 
 /** Emitted once, the tick a player's health reaches 0 from an alive state. */

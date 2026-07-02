@@ -1,9 +1,9 @@
 import {
-  ARENA_MAP,
   EYE_HEIGHT,
   MAX_HEALTH,
   RESPAWN_DELAY_MS,
-  RIFLE,
+  WEAPONS,
+  getMap,
   computeAimDirection,
   stepPlayerPhysics,
   type GameEvent,
@@ -11,6 +11,7 @@ import {
   type PlayerPhysicsState,
   type PlayerState,
   type Vector3Like,
+  type MapDefinition,
 } from '@multi-fps/shared';
 import { resolveHitscan } from '../game/hitscan.js';
 
@@ -22,6 +23,7 @@ interface ServerPlayer {
   health: number;
   alive: boolean;
   score: number;
+  activeWeapon: number; // index of WEAPONS
   respawnAt: number; // ms, tick-based clock -- only meaningful while dead
   lastFireTime: number; // ms, deterministic tick-based clock (see Room)
   pendingInputs: InputCommand[];
@@ -29,7 +31,7 @@ interface ServerPlayer {
   lastProcessedInputSeq: number;
 }
 
-const NEUTRAL_INPUT = { moveX: 0, moveZ: 0, jump: false, sprint: false };
+const NEUTRAL_INPUT = { moveX: 0, moveZ: 0, jump: false, sprint: false, activeWeapon: 0 };
 const DEFAULT_SPAWN: Vector3Like = { x: 0, y: 0, z: 0 };
 
 function toPlayerState(player: ServerPlayer): PlayerState {
@@ -43,6 +45,7 @@ function toPlayerState(player: ServerPlayer): PlayerState {
     health: player.health,
     alive: player.alive,
     score: player.score,
+    activeWeapon: player.activeWeapon,
   };
 }
 
@@ -60,6 +63,13 @@ function distance(a: Vector3Like, b: Vector3Like): number {
 export class World {
   private readonly players = new Map<string, ServerPlayer>();
   private nextSpawnIndex = 0;
+  readonly map: MapDefinition;
+  readonly mapId: string;
+
+  constructor(mapId: string = 'sci-fi-station') {
+    this.mapId = mapId;
+    this.map = getMap(mapId);
+  }
 
   addPlayer(id: string, name: string): PlayerState {
     const physics: PlayerPhysicsState = {
@@ -76,6 +86,7 @@ export class World {
       health: MAX_HEALTH,
       alive: true,
       score: 0,
+      activeWeapon: 0,
       respawnAt: 0,
       lastFireTime: -Infinity,
       pendingInputs: [],
@@ -106,18 +117,6 @@ export class World {
    * *all* alive players, then fire is resolved against everyone's
    * now-current position -- so hit results don't depend on player
    * iteration order (no "whoever gets processed first" advantage).
-   *
-   * A dead player is skipped entirely here (no movement, can't fire) --
-   * "non-simulated" per the design, not just zero-velocity.
-   *
-   * Per player, movement consumes only the most recently queued input --
-   * intermediate inputs in the same window are superseded. This is a
-   * deliberate simplification (see docs/ARCHITECTURE.md §10); client-side
-   * reconciliation (M4) tolerates the resulting small timing differences.
-   *
-   * `nowMs` is the deterministic tick-based clock (tick index * interval),
-   * not wall-clock time, so fire-rate/respawn timing isn't affected by
-   * server jitter.
    */
   tick(dt: number, nowMs: number): GameEvent[] {
     const events: GameEvent[] = [];
@@ -140,6 +139,7 @@ export class World {
       if (input) {
         player.physics.yaw = input.yaw;
         player.pitch = input.pitch;
+        player.activeWeapon = Math.max(0, Math.min(WEAPONS.length - 1, input.activeWeapon));
         player.lastProcessedInputSeq = input.seq;
         if (input.fire) firing.push(player);
       }
@@ -147,11 +147,12 @@ export class World {
       const movement = input
         ? { moveX: input.moveX, moveZ: input.moveZ, jump: input.jump, sprint: input.sprint }
         : NEUTRAL_INPUT;
-      player.physics = stepPlayerPhysics(player.physics, movement, dt, ARENA_MAP);
+      player.physics = stepPlayerPhysics(player.physics, movement, dt, this.map);
     }
 
     for (const player of firing) {
-      if (nowMs - player.lastFireTime < RIFLE.fireIntervalMs) continue;
+      const weapon = (WEAPONS[player.activeWeapon] || WEAPONS[0])!;
+      if (nowMs - player.lastFireTime < weapon.fireIntervalMs) continue;
       player.lastFireTime = nowMs;
       events.push(...this.resolveFire(player, nowMs));
     }
@@ -159,43 +160,53 @@ export class World {
   }
 
   private resolveFire(shooter: ServerPlayer, nowMs: number): GameEvent[] {
+    const weapon = (WEAPONS[shooter.activeWeapon] || WEAPONS[0])!;
     const origin = {
       x: shooter.physics.position.x,
       y: shooter.physics.position.y + EYE_HEIGHT,
       z: shooter.physics.position.z,
     };
-    const dir = computeAimDirection(shooter.physics.yaw, shooter.pitch);
     const targets = [...this.players.values()]
       .filter((p) => p.id !== shooter.id && p.alive) // dead players aren't valid targets
       .map((p) => ({ id: p.id, position: p.physics.position }));
 
-    const result = resolveHitscan(origin, dir, targets, ARENA_MAP, RIFLE.range);
-
     const events: GameEvent[] = [];
-    let damage: number | undefined;
-    let target: ServerPlayer | undefined;
-    if (result.targetId) {
-      target = this.players.get(result.targetId);
-      if (target) {
-        target.health = Math.max(0, target.health - RIFLE.damage);
-        damage = RIFLE.damage;
+
+    // Fire correct number of pellets
+    for (let pIndex = 0; pIndex < weapon.pellets; pIndex++) {
+      // Perturb pitch/yaw by weapon spread
+      const pYaw = shooter.physics.yaw + (Math.random() - 0.5) * weapon.spread;
+      const pPitch = shooter.pitch + (Math.random() - 0.5) * weapon.spread;
+      const dir = computeAimDirection(pYaw, pPitch);
+
+      const result = resolveHitscan(origin, dir, targets, this.map, weapon.range);
+
+      let damage: number | undefined;
+      let target: ServerPlayer | undefined;
+      if (result.targetId) {
+        target = this.players.get(result.targetId);
+        if (target) {
+          target.health = Math.max(0, target.health - weapon.damage);
+          damage = weapon.damage;
+        }
       }
-    }
 
-    events.push({
-      type: 'shot',
-      shooterId: shooter.id,
-      origin,
-      hitPoint: result.hitPoint,
-      targetId: result.targetId,
-      damage,
-    });
+      events.push({
+        type: 'shot',
+        shooterId: shooter.id,
+        origin,
+        hitPoint: result.hitPoint,
+        targetId: result.targetId,
+        damage,
+        weaponIndex: shooter.activeWeapon,
+      });
 
-    if (target && target.health <= 0) {
-      target.alive = false;
-      target.respawnAt = nowMs + RESPAWN_DELAY_MS;
-      shooter.score += 1;
-      events.push({ type: 'death', victimId: target.id, killerId: shooter.id });
+      if (target && target.health <= 0) {
+        target.alive = false;
+        target.respawnAt = nowMs + RESPAWN_DELAY_MS;
+        shooter.score += 1;
+        events.push({ type: 'death', victimId: target.id, killerId: shooter.id });
+      }
     }
 
     return events;
@@ -212,24 +223,17 @@ export class World {
     player.alive = true;
   }
 
-  /**
-   * Picks the spawn point farthest (by min-distance) from every other
-   * currently-alive player, to avoid spawning next to whoever might still
-   * be nearby -- "avoiding immediate re-death where reasonably possible".
-   * Falls back to simple round-robin when there's no one to avoid (e.g.
-   * the first player to join an empty room).
-   */
   private pickSpawnPoint(excludeId: string): Vector3Like {
     const enemies = [...this.players.values()].filter((p) => p.id !== excludeId && p.alive);
     if (enemies.length === 0) {
-      const spawn = ARENA_MAP.spawnPoints[this.nextSpawnIndex % ARENA_MAP.spawnPoints.length] ?? DEFAULT_SPAWN;
+      const spawn = this.map.spawnPoints[this.nextSpawnIndex % this.map.spawnPoints.length] ?? DEFAULT_SPAWN;
       this.nextSpawnIndex += 1;
       return spawn;
     }
 
-    let best = ARENA_MAP.spawnPoints[0] ?? DEFAULT_SPAWN;
+    let best = this.map.spawnPoints[0] ?? DEFAULT_SPAWN;
     let bestMinDistance = -Infinity;
-    for (const candidate of ARENA_MAP.spawnPoints) {
+    for (const candidate of this.map.spawnPoints) {
       const minDistance = Math.min(...enemies.map((enemy) => distance(candidate, enemy.physics.position)));
       if (minDistance > bestMinDistance) {
         bestMinDistance = minDistance;

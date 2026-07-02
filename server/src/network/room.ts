@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import {
-  ARENA_MAP,
   MAX_PLAYERS,
   TICK_INTERVAL_MS,
   TICK_RATE,
@@ -68,7 +67,7 @@ export function createRoom(port: number): WebSocketServer {
             t: 'welcome',
             playerId: id,
             tickRate: TICK_RATE,
-            mapId: ARENA_MAP.id,
+            mapId: world.mapId,
             players: world.getPlayerStates(),
           },
           false,
