@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { ARENA_MAP, EYE_HEIGHT, stepPlayerPhysics, type PlayerPhysicsState } from '@multi-fps/shared';
+import { ARENA_MAP, EYE_HEIGHT } from '@multi-fps/shared';
 import { buildArena } from '../scene/Arena';
+import { RemotePlayerManager } from '../scene/RemotePlayers';
 import { KeyboardState } from '../input/KeyboardState';
 import { PointerLookController } from '../input/PointerLookController';
+import { NetworkClient } from '../network/NetworkClient';
 
 const DEFAULT_SPAWN = { x: 0, y: 0, z: 0 };
 const MAX_DT = 0.1; // clamp to avoid physics spikes after a tab is backgrounded
@@ -10,10 +12,17 @@ const BASE_FOV = 75;
 const SPRINT_FOV = 82;
 const FOV_LERP_RATE = 8; // per second
 
+function randomName(): string {
+  return `Player${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
 /**
- * Top-level client bootstrap. M2 adds jumping, sprinting, and wall/obstacle
- * collision on top of M1's arena + camera + WASD movement. Still
- * client-only -- networking arrives in M3.
+ * Top-level client bootstrap. M3: the server becomes authoritative for
+ * position -- this class no longer runs movement physics locally. It sends
+ * input every frame and renders whatever position the latest snapshot says
+ * for both the local player and everyone else. That means visible input
+ * latency by design (client-side prediction arrives in M4, snapshot
+ * interpolation for smoothing remote players in M5).
  */
 export class Game {
   private readonly renderer: THREE.WebGLRenderer;
@@ -21,11 +30,13 @@ export class Game {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly keyboard: KeyboardState;
   private readonly look: PointerLookController;
-  private physics: PlayerPhysicsState;
+  private readonly network: NetworkClient;
+  private readonly remotePlayers: RemotePlayerManager;
+  private readonly fallbackSpawn: { x: number; y: number; z: number };
   private lastTime = 0;
   private currentFov = BASE_FOV;
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, serverUrl: string) {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x87ceeb);
     this.scene.fog = new THREE.Fog(0x87ceeb, 20, 55);
@@ -50,19 +61,17 @@ export class Game {
 
     this.scene.add(buildArena(ARENA_MAP));
 
+    this.remotePlayers = new RemotePlayerManager();
+    this.scene.add(this.remotePlayers.root);
+
     this.keyboard = new KeyboardState();
     const lockHint = document.getElementById('lock-hint');
     this.look = new PointerLookController(this.renderer.domElement, undefined, (locked) => {
       lockHint?.classList.toggle('hidden', locked);
     });
 
-    const spawn = ARENA_MAP.spawnPoints[0] ?? DEFAULT_SPAWN;
-    this.physics = {
-      position: { ...spawn },
-      velocity: { x: 0, y: 0, z: 0 },
-      yaw: 0,
-      onGround: true,
-    };
+    this.fallbackSpawn = { ...(ARENA_MAP.spawnPoints[0] ?? DEFAULT_SPAWN) };
+    this.network = new NetworkClient(serverUrl, randomName());
 
     window.addEventListener('resize', this.onResize);
     this.renderer.setAnimationLoop(this.tick);
@@ -79,16 +88,21 @@ export class Game {
     this.lastTime = time;
 
     const input = this.keyboard.getMovementInput();
-    this.physics.yaw = this.look.yaw;
-    this.physics = stepPlayerPhysics(this.physics, input, dt, ARENA_MAP);
+    this.network.sendInput({
+      moveX: input.moveX,
+      moveZ: input.moveZ,
+      yaw: this.look.yaw,
+      jump: input.jump,
+      sprint: input.sprint,
+    });
 
-    this.camera.position.set(
-      this.physics.position.x,
-      this.physics.position.y + EYE_HEIGHT,
-      this.physics.position.z,
-    );
+    const selfState = this.network.playerId ? this.network.players.get(this.network.playerId) : undefined;
+    const position = selfState?.position ?? this.fallbackSpawn;
+    this.camera.position.set(position.x, position.y + EYE_HEIGHT, position.z);
     this.camera.rotation.y = this.look.yaw;
     this.camera.rotation.x = this.look.pitch;
+
+    this.remotePlayers.sync(this.network.players, this.network.playerId);
 
     const isMoving = input.moveX !== 0 || input.moveZ !== 0;
     const targetFov = input.sprint && isMoving ? SPRINT_FOV : BASE_FOV;
