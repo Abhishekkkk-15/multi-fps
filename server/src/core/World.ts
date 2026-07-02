@@ -21,6 +21,7 @@ interface ServerPlayer {
   pitch: number;
   health: number;
   alive: boolean;
+  score: number;
   respawnAt: number; // ms, tick-based clock -- only meaningful while dead
   lastFireTime: number; // ms, deterministic tick-based clock (see Room)
   pendingInputs: InputCommand[];
@@ -41,6 +42,7 @@ function toPlayerState(player: ServerPlayer): PlayerState {
     onGround: player.physics.onGround,
     health: player.health,
     alive: player.alive,
+    score: player.score,
   };
 }
 
@@ -73,6 +75,7 @@ export class World {
       pitch: 0,
       health: MAX_HEALTH,
       alive: true,
+      score: 0,
       respawnAt: 0,
       lastFireTime: -Infinity,
       pendingInputs: [],
@@ -191,6 +194,7 @@ export class World {
     if (target && target.health <= 0) {
       target.alive = false;
       target.respawnAt = nowMs + RESPAWN_DELAY_MS;
+      shooter.score += 1;
       events.push({ type: 'death', victimId: target.id, killerId: shooter.id });
     }
 

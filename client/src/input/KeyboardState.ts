@@ -6,6 +6,7 @@ const LEFT_KEYS = ['KeyA', 'ArrowLeft'];
 const RIGHT_KEYS = ['KeyD', 'ArrowRight'];
 const JUMP_KEYS = ['Space'];
 const SPRINT_KEYS = ['ShiftLeft', 'ShiftRight'];
+const PREVENT_DEFAULT_KEYS = ['Space', 'Tab']; // stop page scroll / focus-stealing
 
 export class KeyboardState {
   private readonly pressed = new Set<string>();
@@ -16,13 +17,17 @@ export class KeyboardState {
   }
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
-    if (JUMP_KEYS.includes(event.code)) event.preventDefault(); // stop page scroll
+    if (PREVENT_DEFAULT_KEYS.includes(event.code)) event.preventDefault();
     this.pressed.add(event.code);
   };
 
   private readonly onKeyUp = (event: KeyboardEvent): void => {
     this.pressed.delete(event.code);
   };
+
+  isKeyDown(code: string): boolean {
+    return this.pressed.has(code);
+  }
 
   getMovementInput(): MovementInput {
     const forward = FORWARD_KEYS.some((key) => this.pressed.has(key)) ? 1 : 0;

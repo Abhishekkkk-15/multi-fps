@@ -1,10 +1,5 @@
 import { RESPAWN_DELAY_MS } from '@multi-fps/shared';
-
-function mustGetElement(id: string): HTMLElement {
-  const el = document.getElementById(id);
-  if (!el) throw new Error(`#${id} element not found`);
-  return el;
-}
+import { mustGetElement } from './dom';
 
 /**
  * The death screen's countdown is a purely cosmetic client-side timer

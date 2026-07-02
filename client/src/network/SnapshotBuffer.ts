@@ -31,6 +31,7 @@ function interpolatePlayerState(older: PlayerState | undefined, newer: PlayerSta
     onGround: newer.onGround,
     health: newer.health,
     alive: newer.alive,
+    score: newer.score,
   };
 }
 

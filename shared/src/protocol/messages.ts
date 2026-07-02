@@ -23,7 +23,8 @@ export interface InputCommand {
  * clients just ignore those fields when rendering avatars. `health` is
  * clamped at 0; `alive` is the explicit death/respawn state (M7) -- a dead
  * player is "non-simulated" server-side (frozen, can't move or fire, isn't
- * a valid hitscan target) until they respawn.
+ * a valid hitscan target) until they respawn. `score` (kill count) is
+ * match-persistent -- it survives death/respawn, there's no round system.
  */
 export interface PlayerState {
   id: string;
@@ -34,6 +35,7 @@ export interface PlayerState {
   onGround: boolean;
   health: number;
   alive: boolean;
+  score: number;
 }
 
 /**

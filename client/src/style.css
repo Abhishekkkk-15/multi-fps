@@ -74,3 +74,169 @@ canvas {
 #death-screen.hidden {
   opacity: 0;
 }
+
+#crosshair {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  z-index: 5;
+}
+
+#hit-marker {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+}
+
+#hit-marker::before,
+#hit-marker::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 2px;
+  background: #fff;
+}
+
+#hit-marker::before {
+  transform: rotate(45deg);
+}
+
+#hit-marker::after {
+  transform: rotate(-45deg);
+}
+
+#hit-marker.kill::before,
+#hit-marker.kill::after {
+  background: #ff3b3b;
+}
+
+#hit-marker.active {
+  animation: hit-marker-fade 0.25s ease-out forwards;
+}
+
+@keyframes hit-marker-fade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+#kill-feed {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 5;
+  font: 500 14px system-ui, sans-serif;
+  color: #fff;
+}
+
+.kill-feed-entry {
+  background: rgba(0, 0, 0, 0.45);
+  padding: 4px 10px;
+  border-radius: 3px;
+  animation: kill-feed-fade 4s ease-in forwards;
+}
+
+@keyframes kill-feed-fade {
+  0% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+#health-bar {
+  position: fixed;
+  left: 24px;
+  bottom: 24px;
+  width: 220px;
+  height: 22px;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 4px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 5;
+}
+
+#health-fill {
+  height: 100%;
+  width: 100%;
+  background: #4caf50;
+  transition:
+    width 0.15s ease,
+    background-color 0.15s ease;
+}
+
+#health-value {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font: 600 13px system-ui, sans-serif;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+#scoreboard {
+  position: fixed;
+  top: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  padding: 16px 20px;
+  border-radius: 6px;
+  font: 500 15px system-ui, sans-serif;
+  min-width: 280px;
+  pointer-events: none;
+  z-index: 8;
+  transition: opacity 0.1s ease;
+}
+
+#scoreboard.hidden {
+  opacity: 0;
+}
+
+#scoreboard table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+#scoreboard th,
+#scoreboard td {
+  text-align: left;
+  padding: 4px 8px;
+}
+
+#scoreboard th {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+  font-weight: 600;
+}

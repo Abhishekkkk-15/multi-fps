@@ -10,6 +10,8 @@ import { MouseState } from '../input/MouseState';
 import { NetworkClient } from '../network/NetworkClient';
 import { PredictedPlayer, physicsFromPlayerState } from '../network/Prediction';
 import { CombatHud } from '../ui/CombatHud';
+import { Hud } from '../ui/Hud';
+import { Scoreboard } from '../ui/Scoreboard';
 
 const DEFAULT_SPAWN = { x: 0, y: 0, z: 0 };
 const MAX_DT = 0.1; // clamp to avoid physics spikes after a tab is backgrounded
@@ -36,6 +38,11 @@ function randomName(): string {
  * this class stops calling predict()/sendInput entirely (so the camera
  * just holds still at the frozen death position reconciliation already
  * snapped it to) until a RespawnEvent for the local player arrives.
+ *
+ * M8: kill scoring, the always-on HUD (health bar/hit marker/kill feed),
+ * and a Tab-to-show scoreboard. No ammo display (M6 already made firing
+ * unlimited-ammo/fire-rate-limited-only) and no ping column (no RTT
+ * tracking exists in this prototype).
  */
 export class Game {
   private readonly renderer: THREE.WebGLRenderer;
@@ -48,7 +55,9 @@ export class Game {
   private readonly remotePlayers: RemotePlayerManager;
   private readonly weapon: Weapon;
   private readonly tracers: TracerManager;
-  private readonly hud: CombatHud;
+  private readonly combatHud: CombatHud;
+  private readonly hud: Hud;
+  private readonly scoreboard: Scoreboard;
   private readonly fallbackSpawn: { x: number; y: number; z: number };
   private predictedPlayer: PredictedPlayer | null = null;
   private lastAppliedSnapshotVersion = -1;
@@ -89,7 +98,9 @@ export class Game {
     this.tracers = new TracerManager();
     this.scene.add(this.tracers.root);
 
-    this.hud = new CombatHud();
+    this.combatHud = new CombatHud();
+    this.hud = new Hud();
+    this.scoreboard = new Scoreboard();
 
     this.keyboard = new KeyboardState();
     const lockHint = document.getElementById('lock-hint');
@@ -116,20 +127,38 @@ export class Game {
     if (this.network.snapshotVersion === this.lastAppliedSnapshotVersion) return;
     this.lastAppliedSnapshotVersion = this.network.snapshotVersion;
 
+    this.scoreboard.update([...this.network.players.values()]);
+
+    // A shot and its killing blow (if any) are separate events in the same
+    // batch -- precompute which targets died this batch so the hit marker
+    // can tell a plain hit from a kill regardless of event ordering.
+    const killedThisBatch = new Set(
+      this.network.latestEvents.filter((e) => e.type === 'death').map((e) => e.victimId),
+    );
+
     for (const event of this.network.latestEvents) {
       if (event.type === 'shot') {
         this.tracers.spawn(event, time);
-        if (event.targetId === this.network.playerId) this.hud.flashDamage();
-      } else if (event.type === 'death' && event.victimId === this.network.playerId) {
-        this.hud.showDeath(this.network.players.get(event.killerId)?.name);
+        if (event.targetId === this.network.playerId) this.combatHud.flashDamage();
+        if (event.shooterId === this.network.playerId && event.targetId) {
+          this.hud.flashHitMarker(killedThisBatch.has(event.targetId));
+        }
+      } else if (event.type === 'death') {
+        const killerName = this.network.players.get(event.killerId)?.name ?? 'Someone';
+        const victimName = this.network.players.get(event.victimId)?.name ?? 'someone';
+        this.hud.addKillFeedEntry(killerName, victimName);
+        if (event.victimId === this.network.playerId) {
+          this.combatHud.showDeath(this.network.players.get(event.killerId)?.name);
+        }
       } else if (event.type === 'respawn' && event.playerId === this.network.playerId) {
-        this.hud.hideDeath();
+        this.combatHud.hideDeath();
       }
     }
 
     const selfState = this.network.playerId ? this.network.players.get(this.network.playerId) : undefined;
     if (!selfState) return;
     this.isAlive = selfState.alive;
+    this.hud.updateHealth(selfState.health);
 
     if (!this.predictedPlayer) {
       this.predictedPlayer = new PredictedPlayer(physicsFromPlayerState(selfState));
@@ -143,6 +172,9 @@ export class Game {
     this.lastTime = time;
 
     this.syncWithServer(time);
+
+    if (this.keyboard.isKeyDown('Tab')) this.scoreboard.show();
+    else this.scoreboard.hide();
 
     const input = this.keyboard.getMovementInput();
     let position = this.fallbackSpawn;
