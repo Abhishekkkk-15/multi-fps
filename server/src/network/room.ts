@@ -11,6 +11,7 @@ import {
 } from '@multi-fps/shared';
 import { World } from '../core/World.js';
 import { startTickLoop } from '../core/tickLoop.js';
+import { chaosSend, loadChaosConfig } from './chaos.js';
 
 interface Connection {
   id: string;
@@ -23,21 +24,24 @@ export function createRoom(port: number): WebSocketServer {
   const wss = new WebSocketServer({ port });
   const world = new World();
   const connections = new Map<string, Connection>();
+  const chaos = loadChaosConfig();
 
-  function send(socket: WebSocket, message: ServerMessage): void {
-    if (socket.readyState === socket.OPEN) socket.send(encodeMessage(message));
+  // One-shot lifecycle messages (welcome/playerJoined/playerLeft/disconnected)
+  // are never subject to simulated loss -- see chaosSend's doc comment.
+  function send(socket: WebSocket, message: ServerMessage, applyLoss = true): void {
+    chaosSend(socket, encodeMessage(message), chaos, applyLoss);
   }
 
-  function broadcast(message: ServerMessage, excludeId?: string): void {
+  function broadcast(message: ServerMessage, excludeId?: string, applyLoss = true): void {
     for (const connection of connections.values()) {
       if (connection.id === excludeId) continue;
-      send(connection.socket, message);
+      send(connection.socket, message, applyLoss);
     }
   }
 
   wss.on('connection', (socket: WebSocket) => {
     if (connections.size >= MAX_PLAYERS) {
-      send(socket, { t: 'disconnected', reason: 'full' });
+      send(socket, { t: 'disconnected', reason: 'full' }, false);
       socket.close();
       return;
     }
@@ -58,14 +62,18 @@ export function createRoom(port: number): WebSocketServer {
 
         console.log(`[room] ${name} joined (${id}) -- ${connections.size}/${MAX_PLAYERS}`);
 
-        send(socket, {
-          t: 'welcome',
-          playerId: id,
-          tickRate: TICK_RATE,
-          mapId: ARENA_MAP.id,
-          players: world.getPlayerStates(),
-        });
-        broadcast({ t: 'playerJoined', player }, id);
+        send(
+          socket,
+          {
+            t: 'welcome',
+            playerId: id,
+            tickRate: TICK_RATE,
+            mapId: ARENA_MAP.id,
+            players: world.getPlayerStates(),
+          },
+          false,
+        );
+        broadcast({ t: 'playerJoined', player }, id, false);
         return;
       }
 
@@ -78,7 +86,7 @@ export function createRoom(port: number): WebSocketServer {
       connections.delete(id);
       if (connection.joined) {
         world.removePlayer(id);
-        broadcast({ t: 'playerLeft', playerId: id });
+        broadcast({ t: 'playerLeft', playerId: id }, undefined, false);
         console.log(`[room] player left (${id}) -- ${connections.size}/${MAX_PLAYERS}`);
       }
     });
@@ -92,6 +100,11 @@ export function createRoom(port: number): WebSocketServer {
     console.log(
       `[room] listening on ws://localhost:${port} (tick ${TICK_RATE}Hz, max ${MAX_PLAYERS} players)`,
     );
+    if (chaos.delayMs || chaos.jitterMs || chaos.lossRate) {
+      console.log(
+        `[room] chaos enabled: delay=${chaos.delayMs}ms jitter=${chaos.jitterMs}ms loss=${chaos.lossRate}`,
+      );
+    }
   });
 
   startTickLoop(TICK_RATE, (dt, tick) => {
