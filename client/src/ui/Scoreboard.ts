@@ -21,13 +21,24 @@ export class Scoreboard {
   }
 
   update(players: readonly PlayerState[]): void {
-    const sorted = [...players].sort((a, b) => b.score - a.score);
+    // Sort by team first, then by score descending
+    const sorted = [...players].sort((a, b) => {
+      if (a.team !== b.team) return a.team - b.team;
+      return b.score - a.score;
+    });
+
     this.body.replaceChildren(
       ...sorted.map((player) => {
         const row = document.createElement('tr');
         
         const name = document.createElement('td');
         name.textContent = player.name;
+        if (player.team === 1) {
+          name.style.color = '#ff4d4d'; // Red Team
+        } else if (player.team === 2) {
+          name.style.color = '#33a1ff'; // Blue Team
+        }
+        name.style.fontWeight = '600';
         
         const cls = document.createElement('td');
         const charDef = CHARACTERS[player.characterType] || CHARACTERS[0]!;

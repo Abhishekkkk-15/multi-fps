@@ -39,6 +39,7 @@ export interface PlayerState {
   score: number;
   activeWeapon: number;
   characterType: number; // index of CHARACTERS
+  team: number; // 0 = None, 1 = Red, 2 = Blue
 }
 
 /**
@@ -90,6 +91,10 @@ export interface WelcomeMessage {
   tickRate: number;
   mapId: string;
   players: PlayerState[];
+  matchPhase: 'lobby' | 'playing' | 'victory';
+  matchTimer: number;
+  redScore: number;
+  blueScore: number;
 }
 
 export interface SnapshotMessage {
@@ -98,6 +103,10 @@ export interface SnapshotMessage {
   lastProcessedInputSeq: number; // acknowledged for *this* recipient only
   players: PlayerState[];
   events: GameEvent[];
+  matchPhase: 'lobby' | 'playing' | 'victory';
+  matchTimer: number;
+  redScore: number;
+  blueScore: number;
 }
 
 export interface PlayerJoinedMessage {

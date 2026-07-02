@@ -30,6 +30,7 @@ interface ServerPlayer {
   lastQueuedSeq: number;
   lastProcessedInputSeq: number;
   characterType: number;
+  team: number; // 1 = Red, 2 = Blue
 }
 
 const NEUTRAL_INPUT = { moveX: 0, moveZ: 0, jump: false, sprint: false, activeWeapon: 0 };
@@ -48,6 +49,7 @@ function toPlayerState(player: ServerPlayer): PlayerState {
     score: player.score,
     activeWeapon: player.activeWeapon,
     characterType: player.characterType,
+    team: player.team,
   };
 }
 
@@ -68,6 +70,13 @@ export class World {
   readonly map: MapDefinition;
   readonly mapId: string;
 
+  // Match Flow state parameters
+  matchPhase: 'lobby' | 'playing' | 'victory' = 'lobby';
+  matchTimer = 30; // 30s lobby countdown
+  redScore = 0;
+  blueScore = 0;
+  private accumTimer = 0; // accumulated fractional seconds
+
   constructor(mapId: string = 'facility-01') {
     this.mapId = mapId;
     this.map = getMap(mapId);
@@ -80,6 +89,12 @@ export class World {
       yaw: 0,
       onGround: true,
     };
+
+    // Balance teams: assign player to the team with fewer active players
+    const redCount = [...this.players.values()].filter((p) => p.team === 1).length;
+    const blueCount = [...this.players.values()].filter((p) => p.team === 2).length;
+    const team = redCount <= blueCount ? 1 : 2;
+
     const player: ServerPlayer = {
       id,
       name,
@@ -95,6 +110,7 @@ export class World {
       lastQueuedSeq: 0,
       lastProcessedInputSeq: 0,
       characterType,
+      team,
     };
     physics.position = { ...this.pickSpawnPoint(id) };
     this.players.set(id, player);
@@ -122,6 +138,33 @@ export class World {
    * iteration order (no "whoever gets processed first" advantage).
    */
   tick(dt: number, nowMs: number): GameEvent[] {
+    // 1. Tick match timer
+    this.accumTimer += dt;
+    if (this.accumTimer >= 1.0) {
+      this.accumTimer -= 1.0;
+      this.matchTimer = Math.max(0, this.matchTimer - 1);
+    }
+
+    // 2. Match Phase transitions
+    if (this.matchPhase === 'lobby') {
+      if (this.matchTimer <= 0) {
+        this.startMatch();
+      }
+    } else if (this.matchPhase === 'playing') {
+      if (this.matchTimer <= 0 || this.redScore >= 30 || this.blueScore >= 30) {
+        this.endMatch();
+      }
+    } else if (this.matchPhase === 'victory') {
+      if (this.matchTimer <= 0) {
+        this.returnToLobby();
+      }
+      // Freeze inputs during victory screens
+      for (const player of this.players.values()) {
+        player.pendingInputs = [];
+      }
+      return [];
+    }
+
     const events: GameEvent[] = [];
     const firing: ServerPlayer[] = [];
 
@@ -162,6 +205,34 @@ export class World {
     return events;
   }
 
+  private startMatch(): void {
+    this.matchPhase = 'playing';
+    this.matchTimer = 180; // 3-minute match
+    this.redScore = 0;
+    this.blueScore = 0;
+    this.accumTimer = 0;
+    for (const player of this.players.values()) {
+      player.score = 0;
+      this.respawn(player);
+    }
+  }
+
+  private endMatch(): void {
+    this.matchPhase = 'victory';
+    this.matchTimer = 10; // 10 seconds post-match victory screen
+    this.accumTimer = 0;
+  }
+
+  private returnToLobby(): void {
+    this.matchPhase = 'lobby';
+    this.matchTimer = 20; // 20s lobby countdown
+    this.accumTimer = 0;
+    for (const player of this.players.values()) {
+      player.score = 0;
+      this.respawn(player);
+    }
+  }
+
   private resolveFire(shooter: ServerPlayer, nowMs: number): GameEvent[] {
     const weapon = (WEAPONS[shooter.activeWeapon] || WEAPONS[0])!;
     const origin = {
@@ -170,7 +241,7 @@ export class World {
       z: shooter.physics.position.z,
     };
     const targets = [...this.players.values()]
-      .filter((p) => p.id !== shooter.id && p.alive) // dead players aren't valid targets
+      .filter((p) => p.id !== shooter.id && p.alive && p.team !== shooter.team) // Block friendly fire
       .map((p) => ({ id: p.id, position: p.physics.position }));
 
     const events: GameEvent[] = [];
@@ -208,6 +279,11 @@ export class World {
         target.alive = false;
         target.respawnAt = nowMs + RESPAWN_DELAY_MS;
         shooter.score += 1;
+        
+        // Track TDM team score
+        if (shooter.team === 1) this.redScore += 1;
+        else if (shooter.team === 2) this.blueScore += 1;
+
         events.push({ type: 'death', victimId: target.id, killerId: shooter.id });
       }
     }

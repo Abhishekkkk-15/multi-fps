@@ -69,6 +69,10 @@ export function createRoom(port: number): WebSocketServer {
             tickRate: TICK_RATE,
             mapId: world.mapId,
             players: world.getPlayerStates(),
+            matchPhase: world.matchPhase,
+            matchTimer: world.matchTimer,
+            redScore: world.redScore,
+            blueScore: world.blueScore,
           },
           false,
         );
@@ -117,6 +121,10 @@ export function createRoom(port: number): WebSocketServer {
         lastProcessedInputSeq: world.getLastProcessedInputSeq(connection.id),
         players,
         events,
+        matchPhase: world.matchPhase,
+        matchTimer: world.matchTimer,
+        redScore: world.redScore,
+        blueScore: world.blueScore,
       });
     }
   });

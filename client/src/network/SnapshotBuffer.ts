@@ -34,6 +34,7 @@ function interpolatePlayerState(older: PlayerState | undefined, newer: PlayerSta
     score: newer.score,
     activeWeapon: newer.activeWeapon,
     characterType: newer.characterType,
+    team: newer.team,
   };
 }
 

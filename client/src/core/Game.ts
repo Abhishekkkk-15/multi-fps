@@ -159,6 +159,54 @@ export class Game {
 
     this.scoreboard.update([...this.network.players.values()]);
 
+    // Update TDM HUD Scores & Timer
+    const redScoreEl = document.getElementById('red-score');
+    const blueScoreEl = document.getElementById('blue-score');
+    const timerEl = document.getElementById('match-timer');
+    
+    if (redScoreEl) redScoreEl.innerText = String(this.network.redScore);
+    if (blueScoreEl) blueScoreEl.innerText = String(this.network.blueScore);
+    
+    if (timerEl) {
+      if (this.network.matchPhase === 'lobby') {
+        timerEl.innerText = `LOBBY: ${this.network.matchTimer}s`;
+      } else if (this.network.matchPhase === 'playing') {
+        const m = Math.floor(this.network.matchTimer / 60);
+        const s = this.network.matchTimer % 60;
+        timerEl.innerText = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      } else if (this.network.matchPhase === 'victory') {
+        timerEl.innerText = `VICTORY`;
+      }
+    }
+
+    // Victory screen overlays
+    const victoryOverlay = document.getElementById('victory-overlay');
+    const victoryMsg = document.getElementById('victory-message');
+    const victorySub = document.getElementById('victory-sub');
+    
+    if (victoryOverlay && victoryMsg && victorySub) {
+      if (this.network.matchPhase === 'victory') {
+        victoryOverlay.classList.remove('hidden');
+        if (document.pointerLockElement) {
+          document.exitPointerLock();
+        }
+        
+        if (this.network.redScore > this.network.blueScore) {
+          victoryMsg.innerText = 'RED TEAM WINS!';
+          victoryMsg.className = 'red-win';
+        } else if (this.network.blueScore > this.network.redScore) {
+          victoryMsg.innerText = 'BLUE TEAM WINS!';
+          victoryMsg.className = 'blue-win';
+        } else {
+          victoryMsg.innerText = 'DRAW MATCH';
+          victoryMsg.className = 'draw';
+        }
+        victorySub.innerText = `Next match starts in ${this.network.matchTimer}s`;
+      } else {
+        victoryOverlay.classList.add('hidden');
+      }
+    }
+
     // Dynamic map loading architecture
     if (this.network.mapId && this.loadedMapId !== this.network.mapId) {
       this.loadedMapId = this.network.mapId;
@@ -247,8 +295,10 @@ export class Game {
     const activeMap = getMap(this.network.mapId);
     let position = this.fallbackSpawn;
     
+    const canPlay = this.isAlive && this.network.matchPhase === 'playing';
+    
     if (this.predictedPlayer) {
-      if (this.isAlive) {
+      if (canPlay) {
         const command = this.predictedPlayer.predict(
           input,
           this.look.yaw,
@@ -263,8 +313,8 @@ export class Game {
       position = this.predictedPlayer.physics.position;
     }
 
-    this.weapon.root.visible = this.isAlive;
-    if (this.isAlive && this.mouse.firing && time - this.lastLocalFireTime >= activeWeapon.fireIntervalMs) {
+    this.weapon.root.visible = canPlay;
+    if (canPlay && this.mouse.firing && time - this.lastLocalFireTime >= activeWeapon.fireIntervalMs) {
       this.lastLocalFireTime = time;
       this.weapon.fire(activeWeapon.recoilKick);
       this.recoilShake = activeWeapon.recoilKick * 0.4;
@@ -319,6 +369,7 @@ export class Game {
       this.minimap.draw(
         selfState.position,
         this.look.yaw,
+        selfState.team,
         interpolatedPlayers,
         activeMap
       );
