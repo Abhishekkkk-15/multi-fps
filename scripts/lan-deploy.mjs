@@ -25,13 +25,14 @@ const ROOT = path.join(__dirname, '..');
 
 // ─── Config ──────────────────────────────────────────────────────────────────
 const GAME_SERVER_PORT = 3001;
-const CLIENT_PORT      = 8080;
+const CLIENT_PORT = 8080;
 
 // ─── Load .env ────────────────────────────────────────────────────────────────
 function loadEnv() {
   const envPath = path.join(ROOT, '.env');
   if (!existsSync(envPath)) return {};
   const lines = readFileSync(envPath, 'utf8').split('\n');
+  console.log(lines);
   const env = {};
   for (const line of lines) {
     const trimmed = line.trim();
@@ -42,6 +43,7 @@ function loadEnv() {
     const val = trimmed.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, '');
     env[key] = val;
   }
+  console.log(env)
   return env;
 }
 
@@ -66,7 +68,7 @@ function printQr(url) {
     const qr = execSync(`qrencode -t ANSIUTF8 "${url}" 2>nul`, { encoding: 'utf8' });
     console.log(qr);
     return;
-  } catch {}
+  } catch { }
 
   // Fallback: pretty box with the URL
   const line = '─'.repeat(url.length + 4);
@@ -77,13 +79,13 @@ function printQr(url) {
 
 // ─── Colour helpers ───────────────────────────────────────────────────────────
 const C = {
-  reset:  '\x1b[0m',
-  bold:   '\x1b[1m',
-  cyan:   '\x1b[36m',
-  green:  '\x1b[32m',
+  reset: '\x1b[0m',
+  bold: '\x1b[1m',
+  cyan: '\x1b[36m',
+  green: '\x1b[32m',
   yellow: '\x1b[33m',
-  red:    '\x1b[31m',
-  grey:   '\x1b[90m',
+  red: '\x1b[31m',
+  grey: '\x1b[90m',
 };
 
 function banner(text) {
@@ -135,8 +137,8 @@ async function promptPassword() {
   // 1. Load env and get expected password
   const env = loadEnv();
   const expectedPassword = env.ADMIN_PASSWORD ?? process.env.ADMIN_PASSWORD;
-
-  if (!expectedPassword || expectedPassword === 'changeme') {
+  console.log(expectedPassword)
+  if (!expectedPassword || expectedPassword == 'changeme') {
     console.log(`${C.yellow}⚠  No ADMIN_PASSWORD set.${C.reset}`);
     console.log(`   Copy ${C.cyan}.env.example${C.reset} → ${C.cyan}.env${C.reset} and set a real password first.\n`);
     process.exit(1);
@@ -151,8 +153,8 @@ async function promptPassword() {
   console.log(`\n${C.green}✓  Authenticated.${C.reset}`);
 
   const lanIp = getLanIp();
-  const gameWsUrl    = `ws://${lanIp}:${GAME_SERVER_PORT}`;
-  const clientUrl    = `http://${lanIp}:${CLIENT_PORT}`;
+  const gameWsUrl = `ws://${lanIp}:${GAME_SERVER_PORT}`;
+  const clientUrl = `http://${lanIp}:${CLIENT_PORT}`;
 
   // 3. Build the client (injects the LAN WS URL so browsers connect to the right place)
   console.log(`\n${C.grey}[1/3] Building client for LAN (target: ${gameWsUrl})…${C.reset}`);
@@ -220,7 +222,7 @@ async function promptPassword() {
   console.log(`\n  ${C.yellow}Share this URL with anyone on the same WiFi:${C.reset}`);
   printQr(clientUrl);
   console.log(`  ${C.grey}Press Ctrl+C to stop the servers.${C.reset}\n`);
-
+  console.log(os.networkInterfaces());
   // 7. Graceful shutdown
   function shutdown() {
     console.log(`\n${C.yellow}Shutting down…${C.reset}`);
