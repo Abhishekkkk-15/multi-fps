@@ -73,6 +73,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       sprint: data.sprint,
       fire: data.fire,
       activeWeapon: data.activeWeapon,
+      abilityUse: data.abilityUse === true,
     };
   }
 

@@ -15,6 +15,7 @@ export interface InputCommand {
   sprint: boolean;
   fire: boolean;
   activeWeapon: number; // 0 = AR, 1 = Shotgun, 2 = Sniper
+  abilityUse: boolean; // press E to activate character ability
 }
 
 /**
@@ -40,6 +41,8 @@ export interface PlayerState {
   activeWeapon: number;
   characterType: number; // index of CHARACTERS
   team: number; // 0 = None, 1 = Red, 2 = Blue
+  abilityChargeRatio: number; // 0..1, 1 = ready
+  abilityActive: boolean; // true while ability effect is ongoing
 }
 
 /**
@@ -71,7 +74,14 @@ export interface RespawnEvent {
   position: Vector3Like;
 }
 
-export type GameEvent = ShotEvent | DeathEvent | RespawnEvent;
+/** Emitted once when a player activates their character ability. */
+export interface AbilityEvent {
+  type: 'ability';
+  playerId: string;
+  abilityType: string;
+}
+
+export type GameEvent = ShotEvent | DeathEvent | RespawnEvent | AbilityEvent;
 
 export interface CreateRoomMessage {
   t: 'createRoom';

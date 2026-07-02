@@ -3,6 +3,7 @@ import {
   MAX_HEALTH,
   RESPAWN_DELAY_MS,
   WEAPONS,
+  CHARACTERS,
   getMap,
   computeAimDirection,
   stepPlayerPhysics,
@@ -14,6 +15,7 @@ import {
   type MapDefinition,
 } from '@multi-fps/shared';
 import { resolveHitscan } from '../game/hitscan.js';
+import { AbilityManager } from '../game/AbilityManager.js';
 import { BotBrain, type Difficulty, type Personality } from '../ai/BotBrain.js';
 
 interface ServerPlayer {
@@ -37,7 +39,7 @@ interface ServerPlayer {
 const NEUTRAL_INPUT = { moveX: 0, moveZ: 0, jump: false, sprint: false, activeWeapon: 0 };
 const DEFAULT_SPAWN: Vector3Like = { x: 0, y: 0, z: 0 };
 
-function toPlayerState(player: ServerPlayer): PlayerState {
+function toPlayerState(player: ServerPlayer, chargeRatio: number, abilityActive: boolean): PlayerState {
   return {
     id: player.id,
     name: player.name,
@@ -51,6 +53,8 @@ function toPlayerState(player: ServerPlayer): PlayerState {
     activeWeapon: player.activeWeapon,
     characterType: player.characterType,
     team: player.team,
+    abilityChargeRatio: chargeRatio,
+    abilityActive,
   };
 }
 
@@ -79,6 +83,7 @@ export class World {
   private accumTimer = 0; // accumulated fractional seconds
 
   private readonly bots: BotBrain[] = [];
+  private readonly abilities = new AbilityManager();
 
   constructor(mapId: string = 'facility-01') {
     this.mapId = mapId;
@@ -117,8 +122,9 @@ export class World {
     };
     physics.position = { ...this.pickSpawnPoint(id) };
     this.players.set(id, player);
+    this.abilities.register(id, characterType);
 
-    return toPlayerState(player);
+    return toPlayerState(player, 1, false);
   }
 
   addBot(id: string, name: string, difficulty: Difficulty, personality: Personality, characterType: number): PlayerState {
@@ -129,6 +135,7 @@ export class World {
 
   removePlayer(id: string): void {
     this.players.delete(id);
+    this.abilities.unregister(id);
     const idx = this.bots.findIndex((b) => b.playerId === id);
     if (idx !== -1) {
       this.bots.splice(idx, 1);
@@ -252,8 +259,25 @@ export class World {
         if (input.fire) firing.push(player);
       }
 
+      // Apply ability for this tick
+      const abilityResult = this.abilities.tick(
+        player.id,
+        dt,
+        input?.abilityUse === true,
+        player.health,
+        MAX_HEALTH,
+      );
+      if (abilityResult.heal > 0) {
+        player.health = Math.min(MAX_HEALTH, player.health + abilityResult.heal);
+      }
+      if (abilityResult.activated) {
+        events.push({ type: 'ability', playerId: player.id, abilityType: CHARACTERS[player.characterType]?.abilityType ?? 'adrenaline' });
+      }
+
+      // Speed multiplier applied via movement scale
+      const speedMult = abilityResult.effects.speedMultiplier;
       const movement = input
-        ? { moveX: input.moveX, moveZ: input.moveZ, jump: input.jump, sprint: input.sprint }
+        ? { moveX: input.moveX * speedMult, moveZ: input.moveZ * speedMult, jump: input.jump, sprint: input.sprint }
         : NEUTRAL_INPUT;
       player.physics = stepPlayerPhysics(player.physics, movement, dt, this.map);
     }
@@ -337,6 +361,15 @@ export class World {
         weaponIndex: shooter.activeWeapon,
       });
 
+      if (target && target.health > 0 && this.abilities.isActive(target.id)) {
+        const damageMultiplier = 0.3; // Iron Fortress: heavy has 70% damage reduction when ability active
+        // Only apply if the target is Heavy (fortress ability)
+        const targetCharDef = CHARACTERS[target.characterType];
+        if (targetCharDef?.abilityType === 'fortress') {
+          target.health = Math.min(MAX_HEALTH, target.health + (weapon.damage * (1 - damageMultiplier)));
+        }
+      }
+
       if (target && target.health <= 0) {
         target.alive = false;
         target.respawnAt = nowMs + RESPAWN_DELAY_MS;
@@ -386,11 +419,14 @@ export class World {
 
   getPlayerState(id: string): PlayerState | undefined {
     const player = this.players.get(id);
-    return player ? toPlayerState(player) : undefined;
+    if (!player) return undefined;
+    return toPlayerState(player, this.abilities.getChargeRatio(id), this.abilities.isActive(id));
   }
 
   getPlayerStates(): PlayerState[] {
-    return [...this.players.values()].map(toPlayerState);
+    return [...this.players.values()].map((p) =>
+      toPlayerState(p, this.abilities.getChargeRatio(p.id), this.abilities.isActive(p.id))
+    );
   }
 
   getLastProcessedInputSeq(id: string): number {

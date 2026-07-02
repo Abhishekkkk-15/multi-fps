@@ -51,6 +51,7 @@ export class PredictedPlayer {
     pitch: number,
     fire: boolean,
     activeWeapon: number,
+    abilityUse: boolean,
     dt: number,
     map: MapDefinition,
   ): InputCommand {
@@ -65,6 +66,7 @@ export class PredictedPlayer {
       sprint: input.sprint,
       fire,
       activeWeapon,
+      abilityUse,
     };
 
     this.physics.yaw = yaw;

@@ -119,8 +119,11 @@ export class Minimap {
     for (const player of remotePlayers) {
       if (!player.alive) continue;
       
-      // Blue/Cyan for Teammates, Red for Enemies
+      // Ghost Cloak: Recon players with active ability are hidden from enemies' minimap
       const isTeammate = player.team === selfTeam;
+      if (!isTeammate && player.abilityActive && player.characterType === 1) continue;
+
+      // Blue/Cyan for Teammates, Red for Enemies
       const classColorStr = isTeammate ? '#33a1ff' : '#ff4d4d';
 
       ctx.save();

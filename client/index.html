@@ -77,7 +77,7 @@
         <p id="victory-sub">Restarting in 10s</p>
       </div>
     </div>
-    <div id="lock-hint">Click to look around &middot; WASD to move</div>
+    <div id="lock-hint">Click to look around &middot; WASD to move &middot; <span style="color:#00f3ff">E</span> = Ability</div>
     <div id="damage-flash"></div>
     <div id="death-screen" class="hidden">
       <div id="death-message"></div>
@@ -86,6 +86,14 @@
     <div id="hit-marker"></div>
     <div id="scope-overlay" class="hidden"></div>
     <div id="weapon-hud">AR</div>
+    <div id="ability-hud">
+      <svg id="ability-ring-svg" viewBox="0 0 44 44" width="44" height="44">
+        <circle id="ability-ring-bg" cx="22" cy="22" r="18" />
+        <circle id="ability-ring-fill" cx="22" cy="22" r="18" />
+      </svg>
+      <span id="ability-key">E</span>
+      <span id="ability-name">ABILITY</span>
+    </div>
     <div id="kill-feed"></div>
     <div id="health-bar">
       <div id="health-fill"></div>

@@ -13,6 +13,7 @@ import { CombatHud } from '../ui/CombatHud';
 import { Hud } from '../ui/Hud';
 import { Scoreboard } from '../ui/Scoreboard';
 import { Minimap } from '../ui/Minimap';
+import { AbilityHUD } from '../ui/AbilityHUD';
 import { SoundManager } from './Sound';
 
 const MAX_DT = 0.1; // clamp to avoid physics spikes after a tab is backgrounded
@@ -59,6 +60,7 @@ export class Game {
   private readonly hud: Hud;
   private readonly scoreboard: Scoreboard;
   private readonly minimap: Minimap;
+  private readonly abilityHud: AbilityHUD;
   private readonly sound = new SoundManager();
   private readonly fallbackSpawn: { x: number; y: number; z: number };
   
@@ -138,6 +140,7 @@ export class Game {
     this.hud = new Hud();
     this.scoreboard = new Scoreboard();
     this.minimap = new Minimap();
+    this.abilityHud = new AbilityHUD();
 
     this.keyboard = new KeyboardState();
     const lockHint = document.getElementById('lock-hint');
@@ -264,6 +267,7 @@ export class Game {
     if (!selfState) return;
     this.isAlive = selfState.alive;
     this.hud.updateHealth(selfState.health);
+    this.abilityHud.update(selfState);
 
     const activeMap = getMap(this.network.mapId);
 
@@ -311,6 +315,7 @@ export class Game {
           this.look.pitch,
           this.mouse.firing,
           this.activeWeaponIndex,
+          this.keyboard.consumeAbilityUse(),
           dt,
           activeMap,
         );

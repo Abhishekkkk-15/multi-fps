@@ -6,10 +6,12 @@ const LEFT_KEYS = ['KeyA', 'ArrowLeft'];
 const RIGHT_KEYS = ['KeyD', 'ArrowRight'];
 const JUMP_KEYS = ['Space'];
 const SPRINT_KEYS = ['ShiftLeft', 'ShiftRight'];
+const ABILITY_KEYS = ['KeyE'];
 const PREVENT_DEFAULT_KEYS = ['Space', 'Tab']; // stop page scroll / focus-stealing
 
 export class KeyboardState {
   private readonly pressed = new Set<string>();
+  private abilityPending = false; // consumed once per press
 
   constructor() {
     window.addEventListener('keydown', this.onKeyDown);
@@ -18,6 +20,9 @@ export class KeyboardState {
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (PREVENT_DEFAULT_KEYS.includes(event.code)) event.preventDefault();
+    if (ABILITY_KEYS.includes(event.code) && !this.pressed.has(event.code)) {
+      this.abilityPending = true;
+    }
     this.pressed.add(event.code);
   };
 
@@ -27,6 +32,15 @@ export class KeyboardState {
 
   isKeyDown(code: string): boolean {
     return this.pressed.has(code);
+  }
+
+  /** Returns true once per E key press, then resets until E is released and pressed again. */
+  consumeAbilityUse(): boolean {
+    if (this.abilityPending) {
+      this.abilityPending = false;
+      return true;
+    }
+    return false;
   }
 
   getMovementInput(): MovementInput {
@@ -43,3 +57,4 @@ export class KeyboardState {
     };
   }
 }
+

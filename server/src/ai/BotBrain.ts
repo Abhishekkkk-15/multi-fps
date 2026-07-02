@@ -159,6 +159,7 @@ export class BotBrain {
       sprint: !fire && moveZ > 0.5, // Sprint when moving forward and not shooting
       fire,
       activeWeapon,
+      abilityUse: Math.random() < 0.002, // Bots randomly trigger ability (~0.2% chance per tick ≈ every ~16s at 30hz)
     };
   }
 

@@ -35,6 +35,8 @@ function interpolatePlayerState(older: PlayerState | undefined, newer: PlayerSta
     activeWeapon: newer.activeWeapon,
     characterType: newer.characterType,
     team: newer.team,
+    abilityChargeRatio: lerp(older.abilityChargeRatio, newer.abilityChargeRatio, t),
+    abilityActive: newer.abilityActive,
   };
 }
 

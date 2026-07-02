@@ -648,7 +648,77 @@ canvas {
   box-shadow: 0 0 8px rgba(0, 243, 255, 0.2);
 }
 
-/* Rooms Layout Split Screen */
+/* Rooms Layout Split Screen *//* Ability HUD */
+#ability-hud {
+  position: fixed;
+  bottom: 80px;
+  right: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 40;
+}
+
+#ability-ring-svg {
+  filter: drop-shadow(0 0 6px rgba(0, 243, 255, 0.4));
+}
+
+#ability-ring-bg {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-width: 3;
+}
+
+#ability-ring-fill {
+  fill: none;
+  stroke: #00f3ff;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 113.1; /* 2π × 18 */
+  stroke-dashoffset: 113.1;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+  transition: stroke-dashoffset 0.15s linear, stroke 0.2s ease;
+}
+
+#ability-ring-fill.ready {
+  stroke: #00ff77;
+  filter: drop-shadow(0 0 8px #00ff77);
+}
+
+#ability-ring-fill.active {
+  stroke: #ffdd00;
+  animation: ability-pulse 0.5s ease infinite alternate;
+}
+
+@keyframes ability-pulse {
+  from { opacity: 1; }
+  to   { opacity: 0.5; }
+}
+
+#ability-key {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font: 700 14px 'Outfit', system-ui, sans-serif;
+  color: #fff;
+  pointer-events: none;
+}
+
+#ability-name {
+  font: 600 9px 'Outfit', system-ui, sans-serif;
+  color: rgba(255, 255, 255, 0.5);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  text-align: center;
+  max-width: 70px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .rooms-layout {
   display: flex !important;
   flex-direction: row !important;
