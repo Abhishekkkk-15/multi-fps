@@ -57,7 +57,7 @@ export function createRoom(port: number): WebSocketServer {
         if (connection.joined) return; // ignore repeat joins
         connection.joined = true;
         const name = message.name.trim().slice(0, 24) || 'Player';
-        const player = world.addPlayer(id, name);
+        const player = world.addPlayer(id, name, message.characterType);
 
         console.log(`[room] ${name} joined (${id}) -- ${connections.size}/${MAX_PLAYERS}`);
 

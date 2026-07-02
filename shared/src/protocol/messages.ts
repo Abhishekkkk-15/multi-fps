@@ -38,6 +38,7 @@ export interface PlayerState {
   alive: boolean;
   score: number;
   activeWeapon: number;
+  characterType: number; // index of CHARACTERS
 }
 
 /**
@@ -74,6 +75,7 @@ export type GameEvent = ShotEvent | DeathEvent | RespawnEvent;
 export interface JoinMessage {
   t: 'join';
   name: string;
+  characterType: number;
 }
 
 export interface InputMessage extends InputCommand {

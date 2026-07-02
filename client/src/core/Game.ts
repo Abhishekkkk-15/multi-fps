@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { EYE_HEIGHT, TICK_RATE, getMap, WEAPONS } from '@multi-fps/shared';
+import { EYE_HEIGHT, TICK_RATE, getMap, WEAPONS, CHARACTERS } from '@multi-fps/shared';
 import { buildArena } from '../scene/Arena';
 import { RemotePlayerManager } from '../scene/RemotePlayers';
 import { Weapon } from '../scene/Weapon';
@@ -22,10 +22,6 @@ const FOV_LERP_RATE = 8; // per second
 // buffer to always have two real samples to interpolate between even with
 // some jitter, without adding much perceptible lag to *other* players.
 const INTERP_DELAY_MS = (1000 / TICK_RATE) * 3;
-
-function randomName(): string {
-  return `Player${Math.floor(1000 + Math.random() * 9000)}`;
-}
 
 /**
  * Top-level client bootstrap. Local movement is predicted instantly and
@@ -80,7 +76,7 @@ export class Game {
   private damageShake = 0;
   private recoilShake = 0;
 
-  constructor(container: HTMLElement, serverUrl: string) {
+  constructor(container: HTMLElement, serverUrl: string, name: string, characterType: number) {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x060814); // Sci-fi dark space/sky color
     this.scene.fog = new THREE.Fog(0x060814, 25, 75);
@@ -142,7 +138,7 @@ export class Game {
     this.mouse = new MouseState(this.renderer.domElement);
 
     this.fallbackSpawn = { x: 0, y: 0, z: 0 };
-    this.network = new NetworkClient(serverUrl, randomName());
+    this.network = new NetworkClient(serverUrl, name, characterType);
 
     window.addEventListener('resize', this.onResize);
     this.renderer.setAnimationLoop(this.tick);
@@ -189,12 +185,18 @@ export class Game {
           this.sound.playHit();
         }
       } else if (event.type === 'death') {
-        const killerName = this.network.players.get(event.killerId)?.name ?? 'Someone';
-        const victimName = this.network.players.get(event.victimId)?.name ?? 'someone';
+        const killer = this.network.players.get(event.killerId);
+        const victim = this.network.players.get(event.victimId);
+        const killerClass = killer ? (CHARACTERS[killer.characterType]?.name ?? 'Assault') : '';
+        const victimClass = victim ? (CHARACTERS[victim.characterType]?.name ?? 'Assault') : '';
+        
+        const killerName = killer ? `${killer.name} [${killerClass}]` : 'Someone';
+        const victimName = victim ? `${victim.name} [${victimClass}]` : 'someone';
+        
         this.hud.addKillFeedEntry(killerName, victimName);
         this.sound.playDeath();
         if (event.victimId === this.network.playerId) {
-          this.combatHud.showDeath(this.network.players.get(event.killerId)?.name);
+          this.combatHud.showDeath(killer ? `${killer.name} [${killerClass}]` : undefined);
         }
       } else if (event.type === 'respawn' && event.playerId === this.network.playerId) {
         this.combatHud.hideDeath();

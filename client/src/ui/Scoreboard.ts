@@ -1,4 +1,5 @@
 import type { PlayerState } from '@multi-fps/shared';
+import { CHARACTERS } from '@multi-fps/shared';
 import { mustGetElement } from './dom';
 
 /** Tab-to-show roster sorted by kills. No ping column -- there's no RTT tracking in this prototype. */
@@ -24,11 +25,20 @@ export class Scoreboard {
     this.body.replaceChildren(
       ...sorted.map((player) => {
         const row = document.createElement('tr');
+        
         const name = document.createElement('td');
         name.textContent = player.name;
+        
+        const cls = document.createElement('td');
+        const charDef = CHARACTERS[player.characterType] || CHARACTERS[0]!;
+        cls.textContent = charDef.name;
+        cls.style.color = `#${charDef.color.toString(16).padStart(6, '0')}`;
+        cls.style.fontWeight = '700';
+        
         const score = document.createElement('td');
         score.textContent = String(player.score);
-        row.append(name, score);
+        
+        row.append(name, cls, score);
         return row;
       }),
     );

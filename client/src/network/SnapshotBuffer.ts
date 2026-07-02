@@ -33,6 +33,7 @@ function interpolatePlayerState(older: PlayerState | undefined, newer: PlayerSta
     alive: newer.alive,
     score: newer.score,
     activeWeapon: newer.activeWeapon,
+    characterType: newer.characterType,
   };
 }
 

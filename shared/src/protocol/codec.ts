@@ -22,8 +22,8 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   }
   if (!isRecord(data)) return null;
 
-  if (data.t === 'join' && typeof data.name === 'string') {
-    return { t: 'join', name: data.name };
+  if (data.t === 'join' && typeof data.name === 'string' && typeof data.characterType === 'number') {
+    return { t: 'join', name: data.name, characterType: data.characterType };
   }
 
   if (

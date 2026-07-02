@@ -41,9 +41,9 @@ export class NetworkClient {
 
   private readonly socket: WebSocket;
 
-  constructor(url: string, name: string) {
+  constructor(url: string, name: string, characterType: number) {
     this.socket = new WebSocket(url);
-    this.socket.addEventListener('open', () => this.send({ t: 'join', name }));
+    this.socket.addEventListener('open', () => this.send({ t: 'join', name, characterType }));
     this.socket.addEventListener('message', (event) => {
       const message = parseServerMessage(String(event.data));
       if (message) this.handleMessage(message);

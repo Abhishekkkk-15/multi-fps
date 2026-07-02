@@ -7,6 +7,20 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <div id="character-select-screen">
+      <div class="select-container">
+        <h1 class="select-title">CHOOSE YOUR OPERATOR</h1>
+        
+        <div class="input-group">
+          <label for="player-name-input" class="input-label">Operator Call Sign</label>
+          <input type="text" id="player-name-input" maxlength="24" placeholder="Call Sign" />
+        </div>
+        
+        <div class="class-grid" id="class-grid"></div>
+
+        <button id="deploy-button">DEPLOY TO BATTLEFIELD</button>
+      </div>
+    </div>
     <div id="app"></div>
     <div id="lock-hint">Click to look around &middot; WASD to move</div>
     <div id="damage-flash"></div>
@@ -27,6 +41,7 @@
         <thead>
           <tr>
             <th>Name</th>
+            <th>Class</th>
             <th>Kills</th>
           </tr>
         </thead>

@@ -29,6 +29,7 @@ interface ServerPlayer {
   pendingInputs: InputCommand[];
   lastQueuedSeq: number;
   lastProcessedInputSeq: number;
+  characterType: number;
 }
 
 const NEUTRAL_INPUT = { moveX: 0, moveZ: 0, jump: false, sprint: false, activeWeapon: 0 };
@@ -46,6 +47,7 @@ function toPlayerState(player: ServerPlayer): PlayerState {
     alive: player.alive,
     score: player.score,
     activeWeapon: player.activeWeapon,
+    characterType: player.characterType,
   };
 }
 
@@ -71,7 +73,7 @@ export class World {
     this.map = getMap(mapId);
   }
 
-  addPlayer(id: string, name: string): PlayerState {
+  addPlayer(id: string, name: string, characterType: number = 0): PlayerState {
     const physics: PlayerPhysicsState = {
       position: { x: 0, y: 0, z: 0 },
       velocity: { x: 0, y: 0, z: 0 },
@@ -92,6 +94,7 @@ export class World {
       pendingInputs: [],
       lastQueuedSeq: 0,
       lastProcessedInputSeq: 0,
+      characterType,
     };
     physics.position = { ...this.pickSpawnPoint(id) };
     this.players.set(id, player);
