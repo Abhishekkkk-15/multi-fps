@@ -12,6 +12,7 @@ import { PredictedPlayer, physicsFromPlayerState } from '../network/Prediction';
 import { CombatHud } from '../ui/CombatHud';
 import { Hud } from '../ui/Hud';
 import { Scoreboard } from '../ui/Scoreboard';
+import { SoundManager } from './Sound';
 
 const DEFAULT_SPAWN = { x: 0, y: 0, z: 0 };
 const MAX_DT = 0.1; // clamp to avoid physics spikes after a tab is backgrounded
@@ -43,6 +44,9 @@ function randomName(): string {
  * and a Tab-to-show scoreboard. No ammo display (M6 already made firing
  * unlimited-ammo/fire-rate-limited-only) and no ping column (no RTT
  * tracking exists in this prototype).
+ *
+ * M10: audio synthesis via Web Audio API, camera bobbing, impact spark particles,
+ * and deployment notes.
  */
 export class Game {
   private readonly renderer: THREE.WebGLRenderer;
@@ -58,11 +62,14 @@ export class Game {
   private readonly combatHud: CombatHud;
   private readonly hud: Hud;
   private readonly scoreboard: Scoreboard;
+  private readonly sound = new SoundManager();
   private readonly fallbackSpawn: { x: number; y: number; z: number };
   private predictedPlayer: PredictedPlayer | null = null;
   private lastAppliedSnapshotVersion = -1;
   private lastTime = 0;
   private lastLocalFireTime = -Infinity;
+  private footstepTimer = 0;
+  private bobTime = 0;
   private currentFov = BASE_FOV;
   private isAlive = true;
 
@@ -142,11 +149,13 @@ export class Game {
         if (event.targetId === this.network.playerId) this.combatHud.flashDamage();
         if (event.shooterId === this.network.playerId && event.targetId) {
           this.hud.flashHitMarker(killedThisBatch.has(event.targetId));
+          this.sound.playHit();
         }
       } else if (event.type === 'death') {
         const killerName = this.network.players.get(event.killerId)?.name ?? 'Someone';
         const victimName = this.network.players.get(event.victimId)?.name ?? 'someone';
         this.hud.addKillFeedEntry(killerName, victimName);
+        this.sound.playDeath();
         if (event.victimId === this.network.playerId) {
           this.combatHud.showDeath(this.network.players.get(event.killerId)?.name);
         }
@@ -196,18 +205,39 @@ export class Game {
     if (this.isAlive && this.mouse.firing && time - this.lastLocalFireTime >= RIFLE.fireIntervalMs) {
       this.lastLocalFireTime = time;
       this.weapon.fire();
+      this.sound.playShoot();
     }
     this.weapon.update(dt);
-    this.tracers.update(time);
+    this.tracers.update(time, dt);
 
-    this.camera.position.set(position.x, position.y + EYE_HEIGHT, position.z);
+    const isMoving = input.moveX !== 0 || input.moveZ !== 0;
+    const onGround = this.predictedPlayer?.physics.onGround ?? false;
+
+    // Camera bobbing
+    let bobY = 0;
+    if (this.isAlive && isMoving && onGround) {
+      this.bobTime += dt * (input.sprint ? 14 : 10);
+      bobY = Math.sin(this.bobTime) * (input.sprint ? 0.08 : 0.04);
+
+      // Footstep sounds
+      this.footstepTimer += dt;
+      const interval = input.sprint ? 0.3 : 0.45;
+      if (this.footstepTimer >= interval) {
+        this.footstepTimer = 0;
+        this.sound.playFootstep(input.sprint);
+      }
+    } else {
+      this.bobTime = 0;
+      this.footstepTimer = 0;
+    }
+
+    this.camera.position.set(position.x, position.y + EYE_HEIGHT + bobY, position.z);
     this.camera.rotation.y = this.look.yaw;
     this.camera.rotation.x = this.look.pitch;
 
     const renderTime = time - INTERP_DELAY_MS;
     this.remotePlayers.sync(this.network.snapshotBuffer.sample(renderTime), this.network.playerId);
 
-    const isMoving = input.moveX !== 0 || input.moveZ !== 0;
     const targetFov = input.sprint && isMoving ? SPRINT_FOV : BASE_FOV;
     this.currentFov += (targetFov - this.currentFov) * Math.min(1, FOV_LERP_RATE * dt);
     this.camera.fov = this.currentFov;
