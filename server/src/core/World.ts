@@ -14,6 +14,7 @@ import {
   type MapDefinition,
 } from '@multi-fps/shared';
 import { resolveHitscan } from '../game/hitscan.js';
+import { BotBrain, type Difficulty, type Personality } from '../ai/BotBrain.js';
 
 interface ServerPlayer {
   id: string;
@@ -77,6 +78,8 @@ export class World {
   blueScore = 0;
   private accumTimer = 0; // accumulated fractional seconds
 
+  private readonly bots: BotBrain[] = [];
+
   constructor(mapId: string = 'facility-01') {
     this.mapId = mapId;
     this.map = getMap(mapId);
@@ -118,8 +121,18 @@ export class World {
     return toPlayerState(player);
   }
 
+  addBot(id: string, name: string, difficulty: Difficulty, personality: Personality, characterType: number): PlayerState {
+    const state = this.addPlayer(id, name, characterType);
+    this.bots.push(new BotBrain(id, difficulty, personality));
+    return state;
+  }
+
   removePlayer(id: string): void {
     this.players.delete(id);
+    const idx = this.bots.findIndex((b) => b.playerId === id);
+    if (idx !== -1) {
+      this.bots.splice(idx, 1);
+    }
   }
 
   queueInput(id: string, input: InputCommand): void {
@@ -163,6 +176,15 @@ export class World {
         player.pendingInputs = [];
       }
       return [];
+    }
+
+    // Tick Bot AI inputs before applying physics
+    for (const bot of this.bots) {
+      const selfState = this.getPlayerState(bot.playerId);
+      if (selfState && selfState.alive) {
+        const input = bot.update(dt, this, selfState);
+        this.queueInput(bot.playerId, input);
+      }
     }
 
     const events: GameEvent[] = [];

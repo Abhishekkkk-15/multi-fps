@@ -25,6 +25,19 @@ export function createRoom(port: number): WebSocketServer {
   const connections = new Map<string, Connection>();
   const chaos = loadChaosConfig();
 
+  // Spawn default AI Bots
+  const difficulties: ('easy' | 'medium' | 'hard' | 'nightmare')[] = ['easy', 'medium', 'hard', 'nightmare'];
+  const personalities: ('aggressive' | 'defensive' | 'sniper' | 'flanker')[] = ['aggressive', 'defensive', 'sniper', 'flanker'];
+
+  for (let i = 0; i < 6; i++) {
+    const botId = `bot-${i + 1}`;
+    const name = `TDM-Bot-${i + 1}`;
+    const diff = difficulties[i % difficulties.length]!;
+    const pers = personalities[i % personalities.length]!;
+    const charType = i % 5; // cycle through character archetypes
+    world.addBot(botId, name, diff, pers, charType);
+  }
+
   // One-shot lifecycle messages (welcome/playerJoined/playerLeft/disconnected)
   // are never subject to simulated loss -- see chaosSend's doc comment.
   function send(socket: WebSocket, message: ServerMessage, applyLoss = true): void {
