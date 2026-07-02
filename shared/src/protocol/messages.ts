@@ -21,8 +21,9 @@ export interface InputCommand {
  * velocity/onGround (not just position/yaw) so the owning client can seed a
  * full PlayerPhysicsState from it during reconciliation (M4) -- remote
  * clients just ignore those fields when rendering avatars. `health` is
- * clamped at 0 by the server but there's no death/respawn behavior yet
- * (M7) -- a player at 0 health can still move and be shot further.
+ * clamped at 0; `alive` is the explicit death/respawn state (M7) -- a dead
+ * player is "non-simulated" server-side (frozen, can't move or fire, isn't
+ * a valid hitscan target) until they respawn.
  */
 export interface PlayerState {
   id: string;
@@ -32,6 +33,7 @@ export interface PlayerState {
   yaw: number;
   onGround: boolean;
   health: number;
+  alive: boolean;
 }
 
 /**
@@ -48,7 +50,21 @@ export interface ShotEvent {
   damage?: number;
 }
 
-export type GameEvent = ShotEvent;
+/** Emitted once, the tick a player's health reaches 0 from an alive state. */
+export interface DeathEvent {
+  type: 'death';
+  victimId: string;
+  killerId: string;
+}
+
+/** Emitted once, the tick a dead player's respawn timer elapses. */
+export interface RespawnEvent {
+  type: 'respawn';
+  playerId: string;
+  position: Vector3Like;
+}
+
+export type GameEvent = ShotEvent | DeathEvent | RespawnEvent;
 
 export interface JoinMessage {
   t: 'join';

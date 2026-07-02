@@ -32,3 +32,45 @@ canvas {
 #lock-hint.hidden {
   opacity: 0;
 }
+
+#damage-flash {
+  position: fixed;
+  inset: 0;
+  background: #ff0000;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 9;
+}
+
+#damage-flash.active {
+  animation: damage-flash-fade 0.4s ease-out forwards;
+}
+
+@keyframes damage-flash-fade {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+#death-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(120, 0, 0, 0.55);
+  color: #fff;
+  font: 600 26px/1.4 system-ui, sans-serif;
+  text-align: center;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.2s ease;
+  z-index: 10;
+}
+
+#death-screen.hidden {
+  opacity: 0;
+}

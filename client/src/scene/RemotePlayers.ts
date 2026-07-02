@@ -55,7 +55,11 @@ export class RemotePlayerManager {
         this.avatars.set(state.id, avatar);
         this.root.add(avatar);
       }
-      updateAvatar(avatar, state);
+      // Dead players are hidden rather than left standing there ignoring
+      // bullets -- they're already excluded server-side as valid hitscan
+      // targets, but visually leaving a corpse standing looks buggy.
+      avatar.visible = state.alive;
+      if (state.alive) updateAvatar(avatar, state);
     }
   }
 }

@@ -30,6 +30,7 @@ function interpolatePlayerState(older: PlayerState | undefined, newer: PlayerSta
     velocity: newer.velocity,
     onGround: newer.onGround,
     health: newer.health,
+    alive: newer.alive,
   };
 }
 

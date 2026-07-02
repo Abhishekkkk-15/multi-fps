@@ -9,6 +9,7 @@ import { PointerLookController } from '../input/PointerLookController';
 import { MouseState } from '../input/MouseState';
 import { NetworkClient } from '../network/NetworkClient';
 import { PredictedPlayer, physicsFromPlayerState } from '../network/Prediction';
+import { CombatHud } from '../ui/CombatHud';
 
 const DEFAULT_SPAWN = { x: 0, y: 0, z: 0 };
 const MAX_DT = 0.1; // clamp to avoid physics spikes after a tab is backgrounded
@@ -26,14 +27,15 @@ function randomName(): string {
 
 /**
  * Top-level client bootstrap. Local movement is predicted instantly and
- * reconciled against the server (M4, see network/Prediction.ts). Remote
- * players are rendered from SnapshotBuffer's interpolated sample, ~100ms
- * behind "now" (M5, see network/SnapshotBuffer.ts). M6 adds the rifle:
- * fire input is sent every frame like any other input and resolved only by
- * the server (§6.4) -- never predicted -- but the viewmodel's muzzle
- * flash/recoil *is* predicted locally (rate-limited to match the server's
- * RIFLE.fireIntervalMs) so firing still feels instant, while tracers are
- * spawned only from server-confirmed ShotEvents.
+ * reconciled against the server (M4). Remote players render from
+ * SnapshotBuffer's interpolated sample (M5). The rifle (M6) is resolved
+ * only by the server, never predicted, though the viewmodel's muzzle
+ * flash/recoil *is* predicted locally so firing still feels instant.
+ *
+ * M7: death is server-authoritative and "non-simulated" -- while dead,
+ * this class stops calling predict()/sendInput entirely (so the camera
+ * just holds still at the frozen death position reconciliation already
+ * snapped it to) until a RespawnEvent for the local player arrives.
  */
 export class Game {
   private readonly renderer: THREE.WebGLRenderer;
@@ -46,12 +48,14 @@ export class Game {
   private readonly remotePlayers: RemotePlayerManager;
   private readonly weapon: Weapon;
   private readonly tracers: TracerManager;
+  private readonly hud: CombatHud;
   private readonly fallbackSpawn: { x: number; y: number; z: number };
   private predictedPlayer: PredictedPlayer | null = null;
   private lastAppliedSnapshotVersion = -1;
   private lastTime = 0;
   private lastLocalFireTime = -Infinity;
   private currentFov = BASE_FOV;
+  private isAlive = true;
 
   constructor(container: HTMLElement, serverUrl: string) {
     this.scene = new THREE.Scene();
@@ -85,6 +89,8 @@ export class Game {
     this.tracers = new TracerManager();
     this.scene.add(this.tracers.root);
 
+    this.hud = new CombatHud();
+
     this.keyboard = new KeyboardState();
     const lockHint = document.getElementById('lock-hint');
     this.look = new PointerLookController(this.renderer.domElement, undefined, (locked) => {
@@ -105,17 +111,25 @@ export class Game {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   };
 
-  /** Creates/reconciles the predicted player and spawns tracers whenever a new authoritative sample has arrived. */
+  /** Creates/reconciles the predicted player and processes events whenever a new authoritative sample has arrived. */
   private syncWithServer(time: number): void {
     if (this.network.snapshotVersion === this.lastAppliedSnapshotVersion) return;
     this.lastAppliedSnapshotVersion = this.network.snapshotVersion;
 
     for (const event of this.network.latestEvents) {
-      this.tracers.spawn(event, time);
+      if (event.type === 'shot') {
+        this.tracers.spawn(event, time);
+        if (event.targetId === this.network.playerId) this.hud.flashDamage();
+      } else if (event.type === 'death' && event.victimId === this.network.playerId) {
+        this.hud.showDeath(this.network.players.get(event.killerId)?.name);
+      } else if (event.type === 'respawn' && event.playerId === this.network.playerId) {
+        this.hud.hideDeath();
+      }
     }
 
     const selfState = this.network.playerId ? this.network.players.get(this.network.playerId) : undefined;
     if (!selfState) return;
+    this.isAlive = selfState.alive;
 
     if (!this.predictedPlayer) {
       this.predictedPlayer = new PredictedPlayer(physicsFromPlayerState(selfState));
@@ -133,18 +147,21 @@ export class Game {
     const input = this.keyboard.getMovementInput();
     let position = this.fallbackSpawn;
     if (this.predictedPlayer) {
-      const command = this.predictedPlayer.predict(
-        input,
-        this.look.yaw,
-        this.look.pitch,
-        this.mouse.firing,
-        dt,
-      );
-      this.network.sendInput(command);
+      if (this.isAlive) {
+        const command = this.predictedPlayer.predict(
+          input,
+          this.look.yaw,
+          this.look.pitch,
+          this.mouse.firing,
+          dt,
+        );
+        this.network.sendInput(command);
+      }
       position = this.predictedPlayer.physics.position;
     }
 
-    if (this.mouse.firing && time - this.lastLocalFireTime >= RIFLE.fireIntervalMs) {
+    this.weapon.root.visible = this.isAlive;
+    if (this.isAlive && this.mouse.firing && time - this.lastLocalFireTime >= RIFLE.fireIntervalMs) {
       this.lastLocalFireTime = time;
       this.weapon.fire();
     }
