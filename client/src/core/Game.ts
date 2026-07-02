@@ -12,6 +12,7 @@ import { PredictedPlayer, physicsFromPlayerState } from '../network/Prediction';
 import { CombatHud } from '../ui/CombatHud';
 import { Hud } from '../ui/Hud';
 import { Scoreboard } from '../ui/Scoreboard';
+import { Minimap } from '../ui/Minimap';
 import { SoundManager } from './Sound';
 
 const MAX_DT = 0.1; // clamp to avoid physics spikes after a tab is backgrounded
@@ -57,6 +58,7 @@ export class Game {
   private readonly combatHud: CombatHud;
   private readonly hud: Hud;
   private readonly scoreboard: Scoreboard;
+  private readonly minimap: Minimap;
   private readonly sound = new SoundManager();
   private readonly fallbackSpawn: { x: number; y: number; z: number };
   
@@ -129,6 +131,7 @@ export class Game {
     this.combatHud = new CombatHud();
     this.hud = new Hud();
     this.scoreboard = new Scoreboard();
+    this.minimap = new Minimap();
 
     this.keyboard = new KeyboardState();
     const lockHint = document.getElementById('lock-hint');
@@ -307,7 +310,19 @@ export class Game {
     this.camera.rotation.x = this.look.pitch;
 
     const renderTime = time - INTERP_DELAY_MS;
-    this.remotePlayers.sync(this.network.snapshotBuffer.sample(renderTime), this.network.playerId);
+    const interpolatedPlayers = this.network.snapshotBuffer.sample(renderTime);
+    this.remotePlayers.sync(interpolatedPlayers, this.network.playerId);
+
+    // Render Minimap using local state and interpolated remote player states
+    const selfState = this.network.playerId ? this.network.players.get(this.network.playerId) : undefined;
+    if (selfState) {
+      this.minimap.draw(
+        selfState.position,
+        this.look.yaw,
+        interpolatedPlayers,
+        activeMap
+      );
+    }
 
     // Sniper Scoping Zoom check
     const isScoping = this.activeWeaponIndex === 2 && this.mouse.scoping;

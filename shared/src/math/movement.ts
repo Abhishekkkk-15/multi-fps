@@ -51,28 +51,76 @@ export function stepPlayerPhysics(
   const vx = approach(state.velocity.x, wishX * targetSpeed, maxDelta);
   const vz = approach(state.velocity.z, wishZ * targetSpeed, maxDelta);
 
-  // Jumping only fires while grounded, and leaving the ground this frame
-  // (onGround flips false below) naturally prevents holding Space from
-  // re-triggering mid-air -- classic bunny-hop-on-landing behavior, no
-  // separate edge-detection needed.
+  // Resolve XZ movement first using the current Y position
+  const collidables = [...map.walls, ...map.obstacles];
+  const resolvedXZ = resolveHorizontalCollisions(
+    { x: state.position.x + vx * dt, y: state.position.y, z: state.position.z + vz * dt },
+    PLAYER_RADIUS,
+    PLAYER_HEIGHT,
+    collidables,
+  );
+  const x = resolvedXZ.x;
+  const z = resolvedXZ.z;
+
+  // Determine highest support surface (floor or box top) underneath the player's XZ footprint
+  let highestSupportY = GROUND_Y;
+  for (const box of collidables) {
+    const minX = box.center.x - box.size.x / 2;
+    const maxX = box.center.x + box.size.x / 2;
+    const minZ = box.center.z - box.size.z / 2;
+    const maxZ = box.center.z + box.size.z / 2;
+
+    const closestX = Math.min(Math.max(x, minX), maxX);
+    const closestZ = Math.min(Math.max(z, minZ), maxZ);
+    const dx = x - closestX;
+    const dz = z - closestZ;
+    const distSq = dx * dx + dz * dz;
+
+    if (distSq < PLAYER_RADIUS * PLAYER_RADIUS) {
+      const boxMaxY = box.center.y + box.size.y / 2;
+      // Player can stand on this box if their previous position was at or above its top
+      if (state.position.y >= boxMaxY - 0.1) {
+        if (boxMaxY > highestSupportY) {
+          highestSupportY = boxMaxY;
+        }
+      }
+    }
+  }
+
+  // Handle gravity and jump vertical velocity
   let vy = state.onGround && input.jump ? JUMP_SPEED : state.velocity.y;
   vy += GRAVITY * dt;
 
   let y = state.position.y + vy * dt;
   let onGround = false;
-  if (y <= GROUND_Y) {
-    y = GROUND_Y;
+  if (y <= highestSupportY) {
+    y = highestSupportY;
     vy = 0;
     onGround = true;
   }
 
-  const collidables = [...map.walls, ...map.obstacles];
-  const { x, z } = resolveHorizontalCollisions(
-    { x: state.position.x + vx * dt, y, z: state.position.z + vz * dt },
-    PLAYER_RADIUS,
-    PLAYER_HEIGHT,
-    collidables,
-  );
+  // Ceiling collision: Check if player hits their head under a box
+  for (const box of collidables) {
+    const minX = box.center.x - box.size.x / 2;
+    const maxX = box.center.x + box.size.x / 2;
+    const minZ = box.center.z - box.size.z / 2;
+    const maxZ = box.center.z + box.size.z / 2;
+
+    const closestX = Math.min(Math.max(x, minX), maxX);
+    const closestZ = Math.min(Math.max(z, minZ), maxZ);
+    const dx = x - closestX;
+    const dz = z - closestZ;
+    const distSq = dx * dx + dz * dz;
+
+    if (distSq < PLAYER_RADIUS * PLAYER_RADIUS) {
+      const boxMinY = box.center.y - box.size.y / 2;
+      // If player's head overlaps the bottom of the box, push them down and zero velocity
+      if (y + PLAYER_HEIGHT > boxMinY && state.position.y + PLAYER_HEIGHT <= boxMinY + 0.1) {
+        y = boxMinY - PLAYER_HEIGHT;
+        if (vy > 0) vy = 0;
+      }
+    }
+  }
 
   return {
     position: { x, y, z },

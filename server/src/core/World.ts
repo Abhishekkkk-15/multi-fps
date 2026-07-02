@@ -68,7 +68,7 @@ export class World {
   readonly map: MapDefinition;
   readonly mapId: string;
 
-  constructor(mapId: string = 'sci-fi-station') {
+  constructor(mapId: string = 'facility-01') {
     this.mapId = mapId;
     this.map = getMap(mapId);
   }
