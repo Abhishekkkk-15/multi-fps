@@ -5,6 +5,7 @@ import { RemotePlayerManager } from '../scene/RemotePlayers';
 import { KeyboardState } from '../input/KeyboardState';
 import { PointerLookController } from '../input/PointerLookController';
 import { NetworkClient } from '../network/NetworkClient';
+import { PredictedPlayer, physicsFromPlayerState } from '../network/Prediction';
 
 const DEFAULT_SPAWN = { x: 0, y: 0, z: 0 };
 const MAX_DT = 0.1; // clamp to avoid physics spikes after a tab is backgrounded
@@ -17,12 +18,11 @@ function randomName(): string {
 }
 
 /**
- * Top-level client bootstrap. M3: the server becomes authoritative for
- * position -- this class no longer runs movement physics locally. It sends
- * input every frame and renders whatever position the latest snapshot says
- * for both the local player and everyone else. That means visible input
- * latency by design (client-side prediction arrives in M4, snapshot
- * interpolation for smoothing remote players in M5).
+ * Top-level client bootstrap. M4 reintroduces local movement simulation as
+ * *prediction*: input is applied instantly client-side (no felt latency),
+ * then reconciled against the server's authoritative state whenever a new
+ * snapshot arrives (see network/Prediction.ts). Remote players are still
+ * rendered straight from raw snapshots -- interpolation is M5.
  */
 export class Game {
   private readonly renderer: THREE.WebGLRenderer;
@@ -33,6 +33,8 @@ export class Game {
   private readonly network: NetworkClient;
   private readonly remotePlayers: RemotePlayerManager;
   private readonly fallbackSpawn: { x: number; y: number; z: number };
+  private predictedPlayer: PredictedPlayer | null = null;
+  private lastAppliedSnapshotVersion = -1;
   private lastTime = 0;
   private currentFov = BASE_FOV;
 
@@ -83,21 +85,35 @@ export class Game {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   };
 
+  /** Creates/reconciles the predicted player whenever a new authoritative sample has arrived. */
+  private syncWithServer(): void {
+    if (this.network.snapshotVersion === this.lastAppliedSnapshotVersion) return;
+    this.lastAppliedSnapshotVersion = this.network.snapshotVersion;
+
+    const selfState = this.network.playerId ? this.network.players.get(this.network.playerId) : undefined;
+    if (!selfState) return;
+
+    if (!this.predictedPlayer) {
+      this.predictedPlayer = new PredictedPlayer(physicsFromPlayerState(selfState));
+    } else {
+      this.predictedPlayer.reconcile(selfState, this.network.lastProcessedInputSeq);
+    }
+  }
+
   private readonly tick = (time: number): void => {
     const dt = this.lastTime === 0 ? 0 : Math.min((time - this.lastTime) / 1000, MAX_DT);
     this.lastTime = time;
 
-    const input = this.keyboard.getMovementInput();
-    this.network.sendInput({
-      moveX: input.moveX,
-      moveZ: input.moveZ,
-      yaw: this.look.yaw,
-      jump: input.jump,
-      sprint: input.sprint,
-    });
+    this.syncWithServer();
 
-    const selfState = this.network.playerId ? this.network.players.get(this.network.playerId) : undefined;
-    const position = selfState?.position ?? this.fallbackSpawn;
+    const input = this.keyboard.getMovementInput();
+    let position = this.fallbackSpawn;
+    if (this.predictedPlayer) {
+      const command = this.predictedPlayer.predict(input, this.look.yaw, dt);
+      this.network.sendInput(command);
+      position = this.predictedPlayer.physics.position;
+    }
+
     this.camera.position.set(position.x, position.y + EYE_HEIGHT, position.z);
     this.camera.rotation.y = this.look.yaw;
     this.camera.rotation.x = this.look.pitch;

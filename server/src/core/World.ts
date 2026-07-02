@@ -17,11 +17,22 @@ interface ServerPlayer {
 
 const NEUTRAL_INPUT = { moveX: 0, moveZ: 0, jump: false, sprint: false };
 
+function toPlayerState(player: ServerPlayer): PlayerState {
+  return {
+    id: player.id,
+    name: player.name,
+    position: player.physics.position,
+    velocity: player.physics.velocity,
+    yaw: player.physics.yaw,
+    onGround: player.physics.onGround,
+  };
+}
+
 /**
  * Authoritative game state: every connected player's physics state, driven
  * entirely by the shared `stepPlayerPhysics` -- the same function the
- * client uses locally (M1/M2) and will use for prediction (M4), so results
- * agree by construction. No networking concerns live here.
+ * client uses locally (M1/M2) and for prediction (M4), so results agree by
+ * construction. No networking concerns live here.
  */
 export class World {
   private readonly players = new Map<string, ServerPlayer>();
@@ -41,16 +52,17 @@ export class World {
       yaw: 0,
       onGround: true,
     };
-    this.players.set(id, {
+    const player: ServerPlayer = {
       id,
       name,
       physics,
       pendingInputs: [],
       lastQueuedSeq: 0,
       lastProcessedInputSeq: 0,
-    });
+    };
+    this.players.set(id, player);
 
-    return { id, name, position: physics.position, yaw: physics.yaw };
+    return toPlayerState(player);
   }
 
   removePlayer(id: string): void {
@@ -68,9 +80,11 @@ export class World {
   /**
    * Advances every player by one fixed tick. Per player, consumes only the
    * most recently queued input -- intermediate inputs received in the same
-   * window are superseded. Fine for M3 (movement intent rarely changes
-   * frame-to-frame); precise per-input replay is introduced in M4 where
-   * reconciliation needs it.
+   * window are superseded. This is a deliberate simplification (movement
+   * intent rarely changes frame-to-frame); client-side reconciliation (M4)
+   * tolerates the resulting small client/server timing differences by
+   * design (see docs/ARCHITECTURE.md §10) rather than requiring the server
+   * to replay every individual input.
    */
   tick(dt: number): void {
     for (const player of this.players.values()) {
@@ -91,17 +105,11 @@ export class World {
 
   getPlayerState(id: string): PlayerState | undefined {
     const player = this.players.get(id);
-    if (!player) return undefined;
-    return { id: player.id, name: player.name, position: player.physics.position, yaw: player.physics.yaw };
+    return player ? toPlayerState(player) : undefined;
   }
 
   getPlayerStates(): PlayerState[] {
-    return [...this.players.values()].map((player) => ({
-      id: player.id,
-      name: player.name,
-      position: player.physics.position,
-      yaw: player.physics.yaw,
-    }));
+    return [...this.players.values()].map(toPlayerState);
   }
 
   getLastProcessedInputSeq(id: string): number {

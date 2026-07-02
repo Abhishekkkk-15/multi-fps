@@ -14,12 +14,19 @@ export interface InputCommand {
   sprint: boolean;
 }
 
-/** Authoritative per-player state as broadcast to all clients. */
+/**
+ * Authoritative per-player state as broadcast to all clients. Includes
+ * velocity/onGround (not just position/yaw) so the owning client can seed a
+ * full PlayerPhysicsState from it during reconciliation (M4) -- remote
+ * clients just ignore those fields when rendering avatars.
+ */
 export interface PlayerState {
   id: string;
   name: string;
   position: Vector3Like;
+  velocity: Vector3Like;
   yaw: number;
+  onGround: boolean;
 }
 
 export interface JoinMessage {

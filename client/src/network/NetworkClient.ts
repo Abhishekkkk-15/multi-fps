@@ -9,17 +9,20 @@ import {
 
 /**
  * Thin WebSocket wrapper: sends join/input, decodes server messages into
- * plain state the rest of the client reads. No prediction/interpolation
- * here yet (M4/M5) -- `players` always holds the latest raw snapshot.
+ * plain state the rest of the client reads. `players` always holds the
+ * latest raw snapshot (remote avatars still just render this directly --
+ * M5 adds interpolation). `snapshotVersion` increments on every welcome/
+ * snapshot so callers (PredictedPlayer's reconciliation) can detect "a new
+ * authoritative sample just arrived" without polling message contents.
  */
 export class NetworkClient {
   playerId: string | null = null;
   tickRate = 30;
   lastProcessedInputSeq = 0;
+  snapshotVersion = 0;
   readonly players = new Map<string, PlayerState>();
 
   private readonly socket: WebSocket;
-  private seq = 0;
 
   constructor(url: string, name: string) {
     this.socket = new WebSocket(url);
@@ -36,9 +39,9 @@ export class NetworkClient {
     });
   }
 
-  sendInput(command: Omit<InputCommand, 'seq'>): void {
-    this.seq += 1;
-    this.send({ t: 'input', seq: this.seq, ...command });
+  /** Sequencing is owned by the caller (PredictedPlayer) since prediction needs to know each seq to buffer it. */
+  sendInput(command: InputCommand): void {
+    this.send({ t: 'input', ...command });
   }
 
   private send(message: ClientMessage): void {
@@ -54,6 +57,7 @@ export class NetworkClient {
         this.tickRate = message.tickRate;
         this.players.clear();
         for (const player of message.players) this.players.set(player.id, player);
+        this.snapshotVersion += 1;
         console.log(
           `[net] connected as ${message.playerId} (map=${message.mapId}, tick=${message.tickRate}Hz)`,
         );
@@ -62,6 +66,7 @@ export class NetworkClient {
         this.lastProcessedInputSeq = message.lastProcessedInputSeq;
         this.players.clear();
         for (const player of message.players) this.players.set(player.id, player);
+        this.snapshotVersion += 1;
         break;
       case 'playerJoined':
         this.players.set(message.player.id, message.player);
