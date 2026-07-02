@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARENA_MAP, EYE_HEIGHT } from '@multi-fps/shared';
+import { ARENA_MAP, EYE_HEIGHT, TICK_RATE } from '@multi-fps/shared';
 import { buildArena } from '../scene/Arena';
 import { RemotePlayerManager } from '../scene/RemotePlayers';
 import { KeyboardState } from '../input/KeyboardState';
@@ -12,17 +12,21 @@ const MAX_DT = 0.1; // clamp to avoid physics spikes after a tab is backgrounded
 const BASE_FOV = 75;
 const SPRINT_FOV = 82;
 const FOV_LERP_RATE = 8; // per second
+// Render remote players ~3 snapshot intervals behind "now" (§7.3) -- enough
+// buffer to always have two real samples to interpolate between even with
+// some jitter, without adding much perceptible lag to *other* players.
+const INTERP_DELAY_MS = (1000 / TICK_RATE) * 3;
 
 function randomName(): string {
   return `Player${Math.floor(1000 + Math.random() * 9000)}`;
 }
 
 /**
- * Top-level client bootstrap. M4 reintroduces local movement simulation as
- * *prediction*: input is applied instantly client-side (no felt latency),
- * then reconciled against the server's authoritative state whenever a new
- * snapshot arrives (see network/Prediction.ts). Remote players are still
- * rendered straight from raw snapshots -- interpolation is M5.
+ * Top-level client bootstrap. Local movement is predicted instantly and
+ * reconciled against the server (M4, see network/Prediction.ts). Remote
+ * players are rendered from SnapshotBuffer's interpolated sample, ~100ms
+ * behind "now" (M5, see network/SnapshotBuffer.ts) -- smooth even though
+ * the server only broadcasts at 30Hz while we render at 60+.
  */
 export class Game {
   private readonly renderer: THREE.WebGLRenderer;
@@ -118,7 +122,8 @@ export class Game {
     this.camera.rotation.y = this.look.yaw;
     this.camera.rotation.x = this.look.pitch;
 
-    this.remotePlayers.sync(this.network.players, this.network.playerId);
+    const renderTime = time - INTERP_DELAY_MS;
+    this.remotePlayers.sync(this.network.snapshotBuffer.sample(renderTime), this.network.playerId);
 
     const isMoving = input.moveX !== 0 || input.moveZ !== 0;
     const targetFov = input.sprint && isMoving ? SPRINT_FOV : BASE_FOV;

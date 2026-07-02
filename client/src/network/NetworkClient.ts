@@ -6,14 +6,23 @@ import {
   type PlayerState,
   type ServerMessage,
 } from '@multi-fps/shared';
+import { SnapshotBuffer } from './SnapshotBuffer';
 
 /**
  * Thin WebSocket wrapper: sends join/input, decodes server messages into
- * plain state the rest of the client reads. `players` always holds the
- * latest raw snapshot (remote avatars still just render this directly --
- * M5 adds interpolation). `snapshotVersion` increments on every welcome/
- * snapshot so callers (PredictedPlayer's reconciliation) can detect "a new
- * authoritative sample just arrived" without polling message contents.
+ * plain state the rest of the client reads.
+ *
+ * `players` always holds the *latest* raw snapshot -- used only for the
+ * local player's reconciliation (PredictedPlayer), which needs the
+ * freshest data available, not delayed data.
+ *
+ * `snapshotBuffer` holds recent snapshots timestamped by arrival, for
+ * rendering *remote* players interpolated at a small delay behind "now"
+ * (M5) -- see docs/ARCHITECTURE.md §7.3.
+ *
+ * `snapshotVersion` increments on every welcome/snapshot so callers
+ * (PredictedPlayer's reconciliation) can detect "a new authoritative
+ * sample just arrived" without polling message contents.
  */
 export class NetworkClient {
   playerId: string | null = null;
@@ -21,6 +30,7 @@ export class NetworkClient {
   lastProcessedInputSeq = 0;
   snapshotVersion = 0;
   readonly players = new Map<string, PlayerState>();
+  readonly snapshotBuffer = new SnapshotBuffer();
 
   private readonly socket: WebSocket;
 
@@ -57,6 +67,7 @@ export class NetworkClient {
         this.tickRate = message.tickRate;
         this.players.clear();
         for (const player of message.players) this.players.set(player.id, player);
+        this.snapshotBuffer.push(message.players, performance.now());
         this.snapshotVersion += 1;
         console.log(
           `[net] connected as ${message.playerId} (map=${message.mapId}, tick=${message.tickRate}Hz)`,
@@ -66,6 +77,7 @@ export class NetworkClient {
         this.lastProcessedInputSeq = message.lastProcessedInputSeq;
         this.players.clear();
         for (const player of message.players) this.players.set(player.id, player);
+        this.snapshotBuffer.push(message.players, performance.now());
         this.snapshotVersion += 1;
         break;
       case 'playerJoined':

@@ -30,28 +30,29 @@ function updateAvatar(group: THREE.Group, state: PlayerState): void {
 }
 
 /**
- * Owns one avatar mesh per remote player, syncing to the raw (un-interpolated)
- * snapshot each call -- positions will visibly snap between updates until
- * interpolation is added in M5.
+ * Owns one avatar mesh per remote player, syncing to whatever player states
+ * are handed in each call -- as of M5 that's an interpolated sample from
+ * SnapshotBuffer (rendered ~100ms behind "now"), not the raw latest snapshot.
  */
 export class RemotePlayerManager {
   readonly root = new THREE.Group();
   private readonly avatars = new Map<string, THREE.Group>();
 
-  sync(players: ReadonlyMap<string, PlayerState>, selfId: string | null): void {
+  sync(players: readonly PlayerState[], selfId: string | null): void {
+    const currentIds = new Set(players.filter((p) => p.id !== selfId).map((p) => p.id));
     for (const id of [...this.avatars.keys()]) {
-      if (players.has(id) && id !== selfId) continue;
+      if (currentIds.has(id)) continue;
       const avatar = this.avatars.get(id);
       if (avatar) this.root.remove(avatar);
       this.avatars.delete(id);
     }
 
-    for (const [id, state] of players) {
-      if (id === selfId) continue;
-      let avatar = this.avatars.get(id);
+    for (const state of players) {
+      if (state.id === selfId) continue;
+      let avatar = this.avatars.get(state.id);
       if (!avatar) {
         avatar = createAvatar();
-        this.avatars.set(id, avatar);
+        this.avatars.set(state.id, avatar);
         this.root.add(avatar);
       }
       updateAvatar(avatar, state);
