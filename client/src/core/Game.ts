@@ -311,7 +311,7 @@ export class Game {
 
     const renderTime = time - INTERP_DELAY_MS;
     const interpolatedPlayers = this.network.snapshotBuffer.sample(renderTime);
-    this.remotePlayers.sync(interpolatedPlayers, this.network.playerId);
+    this.remotePlayers.sync(interpolatedPlayers, this.network.playerId, dt);
 
     // Render Minimap using local state and interpolated remote player states
     const selfState = this.network.playerId ? this.network.players.get(this.network.playerId) : undefined;
