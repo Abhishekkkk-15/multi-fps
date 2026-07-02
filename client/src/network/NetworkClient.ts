@@ -2,6 +2,7 @@ import {
   encodeMessage,
   parseServerMessage,
   type ClientMessage,
+  type GameEvent,
   type InputCommand,
   type PlayerState,
   type ServerMessage,
@@ -23,12 +24,17 @@ import { SnapshotBuffer } from './SnapshotBuffer';
  * `snapshotVersion` increments on every welcome/snapshot so callers
  * (PredictedPlayer's reconciliation) can detect "a new authoritative
  * sample just arrived" without polling message contents.
+ *
+ * `latestEvents` holds only the most recent snapshot's events (not
+ * accumulated) -- callers that gate on snapshotVersion changing will
+ * naturally process each batch exactly once (M6, e.g. spawning tracers).
  */
 export class NetworkClient {
   playerId: string | null = null;
   tickRate = 30;
   lastProcessedInputSeq = 0;
   snapshotVersion = 0;
+  latestEvents: GameEvent[] = [];
   readonly players = new Map<string, PlayerState>();
   readonly snapshotBuffer = new SnapshotBuffer();
 
@@ -78,6 +84,7 @@ export class NetworkClient {
         this.players.clear();
         for (const player of message.players) this.players.set(player.id, player);
         this.snapshotBuffer.push(message.players, performance.now());
+        this.latestEvents = message.events;
         this.snapshotVersion += 1;
         break;
       case 'playerJoined':

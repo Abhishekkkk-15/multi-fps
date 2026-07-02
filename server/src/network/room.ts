@@ -3,6 +3,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import {
   ARENA_MAP,
   MAX_PLAYERS,
+  TICK_INTERVAL_MS,
   TICK_RATE,
   encodeMessage,
   parseClientMessage,
@@ -94,7 +95,7 @@ export function createRoom(port: number): WebSocketServer {
   });
 
   startTickLoop(TICK_RATE, (dt, tick) => {
-    world.tick(dt);
+    const events = world.tick(dt, tick * TICK_INTERVAL_MS);
     const players = world.getPlayerStates();
     for (const connection of connections.values()) {
       if (!connection.joined) continue;
@@ -103,6 +104,7 @@ export function createRoom(port: number): WebSocketServer {
         tick,
         lastProcessedInputSeq: world.getLastProcessedInputSeq(connection.id),
         players,
+        events,
       });
     }
   });

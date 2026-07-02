@@ -32,8 +32,10 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     typeof data.moveX === 'number' &&
     typeof data.moveZ === 'number' &&
     typeof data.yaw === 'number' &&
+    typeof data.pitch === 'number' &&
     typeof data.jump === 'boolean' &&
-    typeof data.sprint === 'boolean'
+    typeof data.sprint === 'boolean' &&
+    typeof data.fire === 'boolean'
   ) {
     return {
       t: 'input',
@@ -41,8 +43,10 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       moveX: data.moveX,
       moveZ: data.moveZ,
       yaw: data.yaw,
+      pitch: data.pitch,
       jump: data.jump,
       sprint: data.sprint,
+      fire: data.fire,
     };
   }
 

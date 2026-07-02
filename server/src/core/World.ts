@@ -1,21 +1,30 @@
 import {
   ARENA_MAP,
+  EYE_HEIGHT,
+  RIFLE,
+  computeAimDirection,
   stepPlayerPhysics,
+  type GameEvent,
   type InputCommand,
   type PlayerPhysicsState,
   type PlayerState,
 } from '@multi-fps/shared';
+import { resolveHitscan } from '../game/hitscan.js';
 
 interface ServerPlayer {
   id: string;
   name: string;
   physics: PlayerPhysicsState;
+  pitch: number;
+  health: number;
+  lastFireTime: number; // ms, deterministic tick-based clock (see Room)
   pendingInputs: InputCommand[];
   lastQueuedSeq: number;
   lastProcessedInputSeq: number;
 }
 
 const NEUTRAL_INPUT = { moveX: 0, moveZ: 0, jump: false, sprint: false };
+const STARTING_HEALTH = 100;
 
 function toPlayerState(player: ServerPlayer): PlayerState {
   return {
@@ -25,14 +34,16 @@ function toPlayerState(player: ServerPlayer): PlayerState {
     velocity: player.physics.velocity,
     yaw: player.physics.yaw,
     onGround: player.physics.onGround,
+    health: player.health,
   };
 }
 
 /**
- * Authoritative game state: every connected player's physics state, driven
- * entirely by the shared `stepPlayerPhysics` -- the same function the
- * client uses locally (M1/M2) and for prediction (M4), so results agree by
- * construction. No networking concerns live here.
+ * Authoritative game state: every connected player's physics + combat
+ * state, driven entirely by shared, framework-free logic (stepPlayerPhysics
+ * for movement, resolveHitscan for shooting) -- the same functions the
+ * client uses for prediction/cosmetics, so results agree by construction.
+ * No networking concerns live here.
  */
 export class World {
   private readonly players = new Map<string, ServerPlayer>();
@@ -56,6 +67,9 @@ export class World {
       id,
       name,
       physics,
+      pitch: 0,
+      health: STARTING_HEALTH,
+      lastFireTime: -Infinity,
       pendingInputs: [],
       lastQueuedSeq: 0,
       lastProcessedInputSeq: 0,
@@ -78,22 +92,32 @@ export class World {
   }
 
   /**
-   * Advances every player by one fixed tick. Per player, consumes only the
-   * most recently queued input -- intermediate inputs received in the same
-   * window are superseded. This is a deliberate simplification (movement
-   * intent rarely changes frame-to-frame); client-side reconciliation (M4)
-   * tolerates the resulting small client/server timing differences by
-   * design (see docs/ARCHITECTURE.md §10) rather than requiring the server
-   * to replay every individual input.
+   * Advances every player by one fixed tick and resolves any fire inputs.
+   * Movement runs first for *all* players, then fire is resolved against
+   * everyone's now-current position -- so hit results don't depend on
+   * player iteration order (no "whoever gets processed first" advantage).
+   *
+   * Per player, movement consumes only the most recently queued input --
+   * intermediate inputs in the same window are superseded. This is a
+   * deliberate simplification (see docs/ARCHITECTURE.md §10); client-side
+   * reconciliation (M4) tolerates the resulting small timing differences.
+   *
+   * `nowMs` is the deterministic tick-based clock (tick index * interval),
+   * not wall-clock time, so fire-rate limiting isn't affected by server
+   * jitter.
    */
-  tick(dt: number): void {
+  tick(dt: number, nowMs: number): GameEvent[] {
+    const firing: ServerPlayer[] = [];
+
     for (const player of this.players.values()) {
       const input = player.pendingInputs.at(-1);
       player.pendingInputs = [];
 
       if (input) {
         player.physics.yaw = input.yaw;
+        player.pitch = input.pitch;
         player.lastProcessedInputSeq = input.seq;
+        if (input.fire) firing.push(player);
       }
 
       const movement = input
@@ -101,6 +125,46 @@ export class World {
         : NEUTRAL_INPUT;
       player.physics = stepPlayerPhysics(player.physics, movement, dt, ARENA_MAP);
     }
+
+    const events: GameEvent[] = [];
+    for (const player of firing) {
+      if (nowMs - player.lastFireTime < RIFLE.fireIntervalMs) continue;
+      player.lastFireTime = nowMs;
+      events.push(this.resolveFire(player));
+    }
+    return events;
+  }
+
+  private resolveFire(shooter: ServerPlayer): GameEvent {
+    const origin = {
+      x: shooter.physics.position.x,
+      y: shooter.physics.position.y + EYE_HEIGHT,
+      z: shooter.physics.position.z,
+    };
+    const dir = computeAimDirection(shooter.physics.yaw, shooter.pitch);
+    const targets = [...this.players.values()]
+      .filter((p) => p.id !== shooter.id)
+      .map((p) => ({ id: p.id, position: p.physics.position }));
+
+    const result = resolveHitscan(origin, dir, targets, ARENA_MAP, RIFLE.range);
+
+    let damage: number | undefined;
+    if (result.targetId) {
+      const target = this.players.get(result.targetId);
+      if (target) {
+        target.health = Math.max(0, target.health - RIFLE.damage);
+        damage = RIFLE.damage;
+      }
+    }
+
+    return {
+      type: 'shot',
+      shooterId: shooter.id,
+      origin,
+      hitPoint: result.hitPoint,
+      targetId: result.targetId,
+      damage,
+    };
   }
 
   getPlayerState(id: string): PlayerState | undefined {

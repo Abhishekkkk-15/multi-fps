@@ -28,7 +28,12 @@ export function physicsFromPlayerState(state: PlayerState): PlayerPhysicsState {
 /**
  * Client-side prediction + server reconciliation for the local player only
  * (§7.1/7.2 of docs/ARCHITECTURE.md) -- remote players are never predicted,
- * just rendered from raw snapshots (M3) until interpolation lands in M5.
+ * just rendered from interpolated snapshots (see SnapshotBuffer, M5).
+ *
+ * `pitch`/`fire` ride along in every InputCommand but are intentionally
+ * excluded from toMovementInput()'s replay subset: firing has zero effect
+ * on physics, and combat is resolved exactly once, authoritatively, by the
+ * server (§6.4) -- it is never predicted or replayed client-side.
  */
 export class PredictedPlayer {
   physics: PlayerPhysicsState;
@@ -45,15 +50,17 @@ export class PredictedPlayer {
   }
 
   /** Applies a new input immediately (prediction) and returns the InputCommand to send to the server. */
-  predict(input: MovementInput, yaw: number, dt: number): InputCommand {
+  predict(input: MovementInput, yaw: number, pitch: number, fire: boolean, dt: number): InputCommand {
     this.nextSeq += 1;
     const command: InputCommand = {
       seq: this.nextSeq,
       moveX: input.moveX,
       moveZ: input.moveZ,
       yaw,
+      pitch,
       jump: input.jump,
       sprint: input.sprint,
+      fire,
     };
 
     this.physics.yaw = yaw;

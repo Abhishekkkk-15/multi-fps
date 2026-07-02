@@ -1,9 +1,12 @@
 import * as THREE from 'three';
-import { ARENA_MAP, EYE_HEIGHT, TICK_RATE } from '@multi-fps/shared';
+import { ARENA_MAP, EYE_HEIGHT, RIFLE, TICK_RATE } from '@multi-fps/shared';
 import { buildArena } from '../scene/Arena';
 import { RemotePlayerManager } from '../scene/RemotePlayers';
+import { Weapon } from '../scene/Weapon';
+import { TracerManager } from '../scene/Tracers';
 import { KeyboardState } from '../input/KeyboardState';
 import { PointerLookController } from '../input/PointerLookController';
+import { MouseState } from '../input/MouseState';
 import { NetworkClient } from '../network/NetworkClient';
 import { PredictedPlayer, physicsFromPlayerState } from '../network/Prediction';
 
@@ -25,8 +28,12 @@ function randomName(): string {
  * Top-level client bootstrap. Local movement is predicted instantly and
  * reconciled against the server (M4, see network/Prediction.ts). Remote
  * players are rendered from SnapshotBuffer's interpolated sample, ~100ms
- * behind "now" (M5, see network/SnapshotBuffer.ts) -- smooth even though
- * the server only broadcasts at 30Hz while we render at 60+.
+ * behind "now" (M5, see network/SnapshotBuffer.ts). M6 adds the rifle:
+ * fire input is sent every frame like any other input and resolved only by
+ * the server (§6.4) -- never predicted -- but the viewmodel's muzzle
+ * flash/recoil *is* predicted locally (rate-limited to match the server's
+ * RIFLE.fireIntervalMs) so firing still feels instant, while tracers are
+ * spawned only from server-confirmed ShotEvents.
  */
 export class Game {
   private readonly renderer: THREE.WebGLRenderer;
@@ -34,12 +41,16 @@ export class Game {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly keyboard: KeyboardState;
   private readonly look: PointerLookController;
+  private readonly mouse: MouseState;
   private readonly network: NetworkClient;
   private readonly remotePlayers: RemotePlayerManager;
+  private readonly weapon: Weapon;
+  private readonly tracers: TracerManager;
   private readonly fallbackSpawn: { x: number; y: number; z: number };
   private predictedPlayer: PredictedPlayer | null = null;
   private lastAppliedSnapshotVersion = -1;
   private lastTime = 0;
+  private lastLocalFireTime = -Infinity;
   private currentFov = BASE_FOV;
 
   constructor(container: HTMLElement, serverUrl: string) {
@@ -54,6 +65,7 @@ export class Game {
       1000,
     );
     this.camera.rotation.order = 'YXZ';
+    this.weapon = new Weapon(this.camera);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(window.devicePixelRatio);
@@ -70,11 +82,15 @@ export class Game {
     this.remotePlayers = new RemotePlayerManager();
     this.scene.add(this.remotePlayers.root);
 
+    this.tracers = new TracerManager();
+    this.scene.add(this.tracers.root);
+
     this.keyboard = new KeyboardState();
     const lockHint = document.getElementById('lock-hint');
     this.look = new PointerLookController(this.renderer.domElement, undefined, (locked) => {
       lockHint?.classList.toggle('hidden', locked);
     });
+    this.mouse = new MouseState(this.renderer.domElement);
 
     this.fallbackSpawn = { ...(ARENA_MAP.spawnPoints[0] ?? DEFAULT_SPAWN) };
     this.network = new NetworkClient(serverUrl, randomName());
@@ -89,10 +105,14 @@ export class Game {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   };
 
-  /** Creates/reconciles the predicted player whenever a new authoritative sample has arrived. */
-  private syncWithServer(): void {
+  /** Creates/reconciles the predicted player and spawns tracers whenever a new authoritative sample has arrived. */
+  private syncWithServer(time: number): void {
     if (this.network.snapshotVersion === this.lastAppliedSnapshotVersion) return;
     this.lastAppliedSnapshotVersion = this.network.snapshotVersion;
+
+    for (const event of this.network.latestEvents) {
+      this.tracers.spawn(event, time);
+    }
 
     const selfState = this.network.playerId ? this.network.players.get(this.network.playerId) : undefined;
     if (!selfState) return;
@@ -108,15 +128,28 @@ export class Game {
     const dt = this.lastTime === 0 ? 0 : Math.min((time - this.lastTime) / 1000, MAX_DT);
     this.lastTime = time;
 
-    this.syncWithServer();
+    this.syncWithServer(time);
 
     const input = this.keyboard.getMovementInput();
     let position = this.fallbackSpawn;
     if (this.predictedPlayer) {
-      const command = this.predictedPlayer.predict(input, this.look.yaw, dt);
+      const command = this.predictedPlayer.predict(
+        input,
+        this.look.yaw,
+        this.look.pitch,
+        this.mouse.firing,
+        dt,
+      );
       this.network.sendInput(command);
       position = this.predictedPlayer.physics.position;
     }
+
+    if (this.mouse.firing && time - this.lastLocalFireTime >= RIFLE.fireIntervalMs) {
+      this.lastLocalFireTime = time;
+      this.weapon.fire();
+    }
+    this.weapon.update(dt);
+    this.tracers.update(time);
 
     this.camera.position.set(position.x, position.y + EYE_HEIGHT, position.z);
     this.camera.rotation.y = this.look.yaw;

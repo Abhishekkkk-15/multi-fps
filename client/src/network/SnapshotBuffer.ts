@@ -29,6 +29,7 @@ function interpolatePlayerState(older: PlayerState | undefined, newer: PlayerSta
     yaw: lerp(older.yaw, newer.yaw, t),
     velocity: newer.velocity,
     onGround: newer.onGround,
+    health: newer.health,
   };
 }
 
