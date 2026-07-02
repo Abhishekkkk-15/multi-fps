@@ -1,7 +1,9 @@
 import { APP_NAME } from '@multi-fps/shared';
 import { Game } from './core/Game';
-import { connectToServer } from './network/connection';
 
+// M1 is client-only, no networking (see docs/MILESTONES.md). The WS
+// connection proven out in M0 (network/connection.ts) gets wired back in
+// during M3.
 console.log(`[${APP_NAME}] client starting`);
 
 const container = document.getElementById('app');
@@ -10,4 +12,3 @@ if (!container) {
 }
 
 new Game(container);
-connectToServer('ws://localhost:3001');
