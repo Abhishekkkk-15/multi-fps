@@ -3,3 +3,5 @@ dist/
 .vite/
 *.log
 .DS_Store
+# LAN deploy — admin password file (NEVER commit this)
+.env

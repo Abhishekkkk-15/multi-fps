@@ -3,6 +3,11 @@ import { Game } from './core/Game';
 
 console.log(`[${APP_NAME}] client starting`);
 
+// In production LAN builds, VITE_SERVER_URL is injected at build time by lan-deploy.mjs
+// Falls back to localhost for regular development
+const SERVER_URL: string =
+  (import.meta.env.VITE_SERVER_URL as string | undefined) ?? 'ws://localhost:3001';
+
 const container = document.getElementById('app');
 if (!container) {
   throw new Error('#app container not found');
@@ -70,7 +75,7 @@ if (selectScreen && classGrid && nameInput && deployBtn) {
       createBtn.innerText = 'CREATING...';
       createBtn.setAttribute('disabled', 'true');
 
-      const tempSocket = new WebSocket('ws://localhost:3001');
+      const tempSocket = new WebSocket(SERVER_URL);
       tempSocket.onopen = () => {
         tempSocket.send(JSON.stringify({
           t: 'createRoom',
@@ -119,11 +124,9 @@ if (selectScreen && classGrid && nameInput && deployBtn) {
     selectScreen.classList.add('hidden');
 
     // Start game
-    const SERVER_URL = 'ws://localhost:3001';
     new Game(container, SERVER_URL, name, selectedIndex, roomId);
   });
 } else {
   // Fallback if UI is missing
-  const SERVER_URL = 'ws://localhost:3001';
   new Game(container, SERVER_URL, `Operator${Math.floor(1000 + Math.random() * 9000)}`, 0, 'lobby');
 }
